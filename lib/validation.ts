@@ -34,8 +34,8 @@ export const chatRequestSchema = z.object({
     .array(
       z.object({
         role: z.enum(["user", "assistant"]).optional(),
-        text: z.string().optional(),
-        content: z.string().optional(),
+        text: z.string().max(4000).optional(),
+        content: z.string().max(4000).optional(),
       })
     )
     .max(40)

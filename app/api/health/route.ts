@@ -1,20 +1,8 @@
 import { NextResponse } from "next/server";
-import { isDbConfigured } from "@/lib/db";
+import { isDbConfigured, query } from "@/lib/db";
+import { checkHealth } from "@/lib/health";
 
 export async function GET() {
-  return NextResponse.json({
-    status: "ok",
-    services: {
-      gemini: Boolean(process.env.GEMINI_API_KEY),
-      astra: Boolean(
-        process.env.ASTRA_DB_API_ENDPOINT &&
-          process.env.ASTRA_DB_APPLICATION_TOKEN &&
-          process.env.ASTRA_DB_COLLECTION
-      ),
-      redis: Boolean(
-        process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
-      ),
-      postgres: isDbConfigured(),
-    },
-  });
+  const result = await checkHealth({ isDbConfigured, query });
+  return NextResponse.json(result.body, { status: result.httpStatus });
 }

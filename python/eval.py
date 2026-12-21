@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Iterable
@@ -77,7 +79,21 @@ def query_lexical_postgres(query_text: str, series: str | None, limit: int = 15)
         proc = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=20)
         rows = json.loads(proc.stdout.strip() or "[]")
         return rows if isinstance(rows, list) else []
-    except Exception:
+    except subprocess.TimeoutExpired:
+        print(
+            f"[warn] query_lexical_postgres timed out for query={query_text!r}",
+            file=sys.stderr,
+        )
+        return []
+    except subprocess.CalledProcessError as err:
+        detail = (err.stderr or err.stdout or "").strip()
+        print(
+            f"[warn] query_lexical_postgres exited with code {err.returncode}: {detail}",
+            file=sys.stderr,
+        )
+        return []
+    except Exception as err:
+        print(f"[warn] query_lexical_postgres failed: {err}", file=sys.stderr)
         return []
 
 
@@ -115,24 +131,47 @@ def rerank_with_gemini(question: str, candidates: list[dict], api_key: str, top_
         raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
         cleaned = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         scores = json.loads(cleaned)
-        score_map = {
-            int(item["index"]): float(item["score"])
-            for item in scores
-            if isinstance(item, dict) and "index" in item and "score" in item
-        }
-        return sorted(
+        if not isinstance(scores, list):
+            print(
+                "[warn] rerank_with_gemini expected JSON list; falling back to RRF order",
+                file=sys.stderr,
+            )
+            return candidates[:top_k]
+
+        score_map: dict[int, float] = {}
+        for item in scores:
+            if not isinstance(item, dict):
+                continue
+            idx = item.get("index")
+            score = item.get("score")
+            if (
+                isinstance(idx, int)
+                and not isinstance(idx, bool)
+                and 0 <= idx < len(candidates)
+                and isinstance(score, (int, float))
+                and not isinstance(score, bool)
+                and math.isfinite(score)
+            ):
+                score_map[idx] = max(0.0, min(10.0, float(score)))
+
+        if not score_map:
+            print(
+                "[warn] rerank_with_gemini produced no valid scores; falling back to RRF order",
+                file=sys.stderr,
+            )
+            return candidates[:top_k]
+
+        ranked_pairs = sorted(
             enumerate(candidates),
             key=lambda pair: (score_map.get(pair[0], -1.0), -pair[0]),
             reverse=True,
-        )[:top_k] and [
-            c
-            for _, c in sorted(
-                enumerate(candidates),
-                key=lambda pair: (score_map.get(pair[0], -1.0), -pair[0]),
-                reverse=True,
-            )[:top_k]
-        ]
-    except Exception:
+        )
+        return [candidate for _, candidate in ranked_pairs[:top_k]]
+    except Exception as err:
+        print(
+            f"[warn] rerank_with_gemini failed, falling back to RRF order: {err}",
+            file=sys.stderr,
+        )
         return candidates[:top_k]
 
 

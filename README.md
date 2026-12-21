@@ -1,6 +1,6 @@
 # Nova
 
-Source-backed Q&A chatbot for **One Piece**, **Naruto**, and **Bleach**. Nova combines **dense vector search** (AstraDB, `768`-dim `cosine`), **lexical full-text search** (PostgreSQL `tsvector` + `GIN` index), **Reciprocal Rank Fusion (RRF)**, and an optional **second-stage Gemini reranker**. It streams NDJSON responses with clickable Wikipedia citations, labels grounded vs general-knowledge answers, rewrites follow-up questions, and stores chat history in PostgreSQL.
+Source-backed Q&A chatbot for **One Piece**, **Naruto**, and **Bleach**. Nova combines **dense vector search** (AstraDB, `768`-dim `cosine`), **lexical full-text search** (PostgreSQL `tsvector` + `GIN` index with dual `AND`/`OR` matching), **Reciprocal Rank Fusion (RRF)**, and an optional **second-stage Gemini reranker**. It streams abortable NDJSON responses rendered through a zero-dependency safe Markdown renderer (`lib/markdown.ts`, `app/components/MarkdownContent.tsx`) with clickable Wikipedia citations, labels grounded vs general-knowledge answers, rewrites follow-up questions, and stores chat history in PostgreSQL.
 
 ## Architecture
 
@@ -30,11 +30,12 @@ flowchart LR
 | Decision | Choice | Why |
 | :--- | :--- | :--- |
 | Embedding size & metric | `outputDimensionality: 768` + `cosine` | Verified live: `gemini-embedding-001` returns `3072` dims (`l2_norm=1.0000`) by default and `768` dims (`l2_norm=0.5891`) when truncated. Truncated vectors are not unit-normalized, so `dot_product` breaks without manual normalization; `cosine` avoids that bug and cuts vector size 4×. |
-| Hybrid retrieval | AstraDB dense + Postgres `tsvector`/`GIN` + RRF (`k=60`) | Dense captures semantic paraphrases; lexical catches exact names/terms (`Kakashi`, `Akatsuki`, `Bankai`). RRF merges rank lists without fragile score normalization. |
+| Hybrid retrieval | AstraDB dense + Postgres `tsvector`/`GIN` (dual `AND`/`OR`) + RRF (`k=60`) | Dense captures semantic paraphrases; lexical catches exact names/terms (`Kakashi`, `Akatsuki`, `Bankai`) using strict `websearch_to_tsquery` `AND` plus a stopword-filtered `OR` fallback so natural-language questions do not collapse to zero hits. RRF merges rank lists without mixing score scales. |
 | Chunking | `700` chars, `120` overlap | Balances keeping character/ability facts intact while fitting 5 excerpts comfortably into the prompt. |
-| Grounding threshold | `0.55` cosine (or lexical/both match) | If retrieval comes up empty or weak, Nova labels the reply `General knowledge` and drops weak citations instead of pretending they support the answer. |
+| Grounding threshold | `0.55` dense cosine, `0.40` hybrid (`both`), or strict lexical rank `>= 0.05` | If retrieval comes up empty or weak, Nova labels the reply `General knowledge` and drops weak citations instead of pretending they support the answer. |
 | Auth & rate limiting | Clerk `auth()` + `user:{userId}` key | Returns `401` JSON on unauthenticated `/api/*`, redirects `/chat` to `/sign-in`, prevents IP spoofing, and stops shared networks colliding in one bucket. |
-| Streaming wire format | NDJSON (`meta` → `delta`* → `done`) | Sends citations, retrieval mode, and provenance badges (`dense` / `lexical` / `both`) before tokens finish. |
+| Streaming wire format | Abortable NDJSON (`meta` → `delta`* → `done`) | Sends citations, retrieval mode, and provenance badges (`dense` / `lexical` / `both`) before tokens finish. Client `AbortController` (`Stop` button / chat switch) cancels `req.signal` on the server so aborted or failed turns do not leave orphan database records. |
+| Markdown rendering | Zero-dependency AST + JSX (`lib/markdown.ts`, `app/components/MarkdownContent.tsx`) | Parses headings, lists, blockquotes, fenced/inline code, bold/italic, and balanced-parenthesis Wikipedia links into React JSX without `dangerouslySetInnerHTML`, blocking non-`http(s)` URLs and rendering unclosed streaming fences cleanly. |
 | Persistence | Raw SQL (`sql/schema.sql`, `sql/documents.sql`) via `pg` | Uses `users`, `conversations`, `messages`, and `documents` tables with foreign keys (`ON DELETE CASCADE`), `CHECK` constraints, `GIN` FTS index, and composite btree indexes. |
 
 ## Database Schema
@@ -100,10 +101,10 @@ Full per-question JSON outputs: `python/eval_results_unfiltered.json`, `python/e
 ## Tests & Checks
 
 ```bash
-npm run typecheck                                # TypeScript check
-npm test                                         # Node unit tests (9 tests)
+npm run typecheck                                # TypeScript check (strict mode)
+npm test                                         # Node unit tests (24 tests)
 npm run build                                    # Production Next.js build
-python3 -m unittest discover -s python/tests -v  # Python unit tests (5 tests)
+python3 -m unittest discover -s python/tests -v  # Python unit tests (9 tests)
 ```
 
 ## Known Limits
@@ -111,5 +112,5 @@ python3 -m unittest discover -s python/tests -v  # Python unit tests (5 tests)
 - Knowledge base covers 24 Wikipedia articles across the Big 3; obscure manga-only details fall back to general knowledge (labeled accordingly).
 - `DATABASE_URL` is optional during local smoke testing; without it, lexical search and saved history disable cleanly.
 - Rate limiting fails open if Upstash Redis is temporarily unreachable.
-- Assistant answers render plain text / line breaks rather than a full Markdown AST renderer.
+- The zero-dependency Markdown renderer supports headings, paragraphs, ordered/unordered lists, blockquotes, fenced/inline code, bold/italic, and `http(s)` links; raw HTML and Markdown tables are rendered as plain text.
 - Eval latency includes cross-process `node scripts/lexicalQuery.mjs` startup per question; in-app latency is lower thanks to the pooled `pg` connection.

@@ -4,14 +4,23 @@ import { searchLexical } from "./lexical";
 import {
   deduplicateSources,
   GROUNDING_SIMILARITY_THRESHOLD,
+  HYBRID_GROUNDING_THRESHOLD,
   isGroundedFromChunks,
+  LEXICAL_GROUNDING_MIN_RANK,
   reciprocalRankFusion,
   type RetrievedChunk,
 } from "./ragHelpers";
 import { rerankChunks } from "./rerank";
 import type { RetrievalMode, Series, SourceCitation } from "./validation";
 
-export { deduplicateSources, GROUNDING_SIMILARITY_THRESHOLD, isGroundedFromChunks, type RetrievedChunk };
+export {
+  deduplicateSources,
+  GROUNDING_SIMILARITY_THRESHOLD,
+  HYBRID_GROUNDING_THRESHOLD,
+  isGroundedFromChunks,
+  LEXICAL_GROUNDING_MIN_RANK,
+  type RetrievedChunk,
+};
 
 export const EMBEDDING_MODEL = "gemini-embedding-001";
 export const EMBEDDING_DIMENSION = 768;

@@ -3,6 +3,8 @@ import { needsQueryRewrite, type Turn } from "./ragHelpers";
 
 export { needsQueryRewrite, type Turn };
 
+const REWRITE_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"] as const;
+
 export async function rewriteFollowUpQuery(
   question: string,
   history: Turn[]
@@ -33,27 +35,38 @@ export async function rewriteFollowUpQuery(
     "Standalone query:",
   ].join("\n");
 
-  try {
-    const res = await genAI.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: {
-        maxOutputTokens: 100,
-        temperature: 0,
-        thinkingConfig: { thinkingBudget: 0 },
-      },
-    });
+  let lastErr: unknown = null;
+  for (const modelName of REWRITE_MODELS) {
+    try {
+      const res = await genAI.models.generateContent({
+        model: modelName,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        config: {
+          maxOutputTokens: 100,
+          temperature: 0,
+          ...(modelName.startsWith("gemini-2.5")
+            ? { thinkingConfig: { thinkingBudget: 0 } }
+            : {}),
+        },
+      });
 
-    const rewritten = res.text?.trim().replace(/^["']|["']$/g, "");
-    if (!rewritten || rewritten.length > 300) {
-      return question;
+      const rewritten = res.text?.trim().replace(/^["']|["']$/g, "");
+      if (!rewritten || rewritten.length > 300) {
+        return question;
+      }
+      return rewritten;
+    } catch (err) {
+      lastErr = err;
+      console.warn(
+        `Query rewrite failed with ${modelName}:`,
+        err instanceof Error ? err.message : err
+      );
     }
-    return rewritten;
-  } catch (err) {
-    console.warn(
-      "Query rewrite failed, using original question:",
-      err instanceof Error ? err.message : err
-    );
-    return question;
   }
+
+  console.warn(
+    "Query rewrite failed across all models, using original question:",
+    lastErr instanceof Error ? lastErr.message : lastErr
+  );
+  return question;
 }

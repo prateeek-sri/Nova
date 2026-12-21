@@ -2,7 +2,12 @@ import { auth } from "@clerk/nextjs/server";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { ZodError } from "zod";
-import { appendMessage, ensureOwnedConversation } from "@/lib/conversations";
+import {
+  assertOwnedConversation,
+  ConversationNotFoundError,
+  getRecentConversationTurns,
+  saveConversationTurn,
+} from "@/lib/conversations";
 import { isDbConfigured } from "@/lib/db";
 import { rewriteFollowUpQuery } from "@/lib/queryRewrite";
 import { getGenAI, retrieveContext } from "@/lib/rag";
@@ -111,33 +116,44 @@ export async function POST(req: Request) {
     return Response.json({ error: "AI service is not configured." }, { status: 503 });
   }
 
-  // 5. Rewrite follow-up query + retrieve context
-  const rewrittenQuery = await rewriteFollowUpQuery(input.question, input.history);
+  // 5. Verify conversation ownership before retrieval/generation (graceful degradation on transient DB error)
+  let persistenceEnabled = isDbConfigured();
+  let ownedConversationId: string | null = persistenceEnabled ? input.conversationId : null;
+
+  if (persistenceEnabled && input.conversationId) {
+    try {
+      await assertOwnedConversation(userId, input.conversationId);
+    } catch (err) {
+      if (err instanceof ConversationNotFoundError) {
+        return Response.json({ error: "Conversation not found." }, { status: 404 });
+      }
+      console.error(
+        "Postgres ownership check error (continuing without persistence):",
+        err instanceof Error ? err.message : err
+      );
+      persistenceEnabled = false;
+      ownedConversationId = null;
+    }
+  }
+
+  // 6. Load recent DB history if caller omitted history for an existing conversation
+  let history = input.history;
+  if (history.length === 0 && ownedConversationId && persistenceEnabled) {
+    try {
+      history = await getRecentConversationTurns(userId, ownedConversationId, 10);
+    } catch (dbErr) {
+      console.error(
+        "Postgres history load error (continuing with empty history):",
+        dbErr instanceof Error ? dbErr.message : dbErr
+      );
+      history = [];
+    }
+  }
+
+  // 7. Rewrite follow-up query + retrieve context
+  const rewrittenQuery = await rewriteFollowUpQuery(input.question, history);
   const retrieval = await retrieveContext(rewrittenQuery, input.series, input.mode);
   const seriesLabel = input.series ? SERIES_LABELS[input.series] : null;
-
-  // 6. Optional Postgres conversation creation
-  let conversationId: string | null = input.conversationId;
-  if (isDbConfigured()) {
-    try {
-      conversationId = await ensureOwnedConversation(
-        userId,
-        input.conversationId,
-        input.question,
-        input.series
-      );
-      await appendMessage({
-        conversationId,
-        role: "user",
-        content: input.question,
-      });
-    } catch (dbErr) {
-      console.error("Postgres write error (continuing without persistence):", dbErr instanceof Error ? dbErr.message : dbErr);
-      conversationId = null;
-    }
-  } else {
-    conversationId = null;
-  }
 
   const contextBlock = retrieval.grounded
     ? retrieval.chunks
@@ -149,8 +165,8 @@ export async function POST(req: Request) {
     : "None.";
 
   const recentHistoryBlock =
-    input.history.length > 0
-      ? input.history
+    history.length > 0
+      ? history
           .slice(-6)
           .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 800)}`)
           .join("\n")
@@ -166,98 +182,160 @@ export async function POST(req: Request) {
 
   const systemInstruction = buildSystemInstruction(retrieval.grounded, seriesLabel);
 
-  // 7. Stream NDJSON response
-  const stream = new ReadableStream({
+  // 8. Stream NDJSON response with abort/cancel safety and post-response atomic persistence
+  let closed = false;
+  let aborted = req.signal.aborted;
+
+  const safeEnqueue = (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    event: ChatStreamEvent
+  ) => {
+    if (closed || aborted) return;
+    try {
+      controller.enqueue(encodeEvent(event));
+    } catch {
+      closed = true;
+    }
+  };
+
+  const safeClose = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    if (closed) return;
+    closed = true;
+    try {
+      controller.close();
+    } catch {
+      // Ignore concurrent close/cancel race.
+    }
+  };
+
+  const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      controller.enqueue(
-        encodeEvent({
+      const onAbort = () => {
+        aborted = true;
+      };
+      req.signal.addEventListener("abort", onAbort, { once: true });
+
+      try {
+        if (aborted || req.signal.aborted) {
+          return;
+        }
+
+        safeEnqueue(controller, {
           type: "meta",
           sources: retrieval.sources,
           grounded: retrieval.grounded,
           rewrittenQuery,
-          conversationId,
+          conversationId: ownedConversationId,
           mode: retrieval.mode,
-        })
-      );
+        });
 
-      let responseStream: AsyncIterable<{ text?: string }> | null = null;
-      let lastError: unknown = null;
+        let responseStream: AsyncIterable<{ text?: string }> | null = null;
+        let lastError: unknown = null;
 
-      for (const modelName of MODELS_TO_TRY) {
-        try {
-          responseStream = await genAI.models.generateContentStream({
-            model: modelName,
-            contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-            config: {
-              systemInstruction,
-              maxOutputTokens: 2048,
-              temperature: 0.6,
-              ...(modelName.startsWith("gemini-2.5")
-                ? { thinkingConfig: { thinkingBudget: 0 } }
-                : {}),
-            },
-          });
-          break;
-        } catch (err) {
-          console.warn(`Model ${modelName} failed:`, err instanceof Error ? err.message : err);
-          lastError = err;
+        for (const modelName of MODELS_TO_TRY) {
+          if (aborted || req.signal.aborted) {
+            return;
+          }
+          try {
+            responseStream = await genAI.models.generateContentStream({
+              model: modelName,
+              contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+              config: {
+                systemInstruction,
+                maxOutputTokens: 2048,
+                temperature: 0.6,
+                ...(modelName.startsWith("gemini-2.5")
+                  ? { thinkingConfig: { thinkingBudget: 0 } }
+                  : {}),
+              },
+            });
+            break;
+          } catch (err) {
+            console.warn(`Model ${modelName} failed:`, err instanceof Error ? err.message : err);
+            lastError = err;
+          }
         }
-      }
 
-      if (!responseStream) {
-        console.error("All Gemini models failed:", lastError);
-        controller.enqueue(
-          encodeEvent({
+        if (aborted || req.signal.aborted) {
+          return;
+        }
+
+        if (!responseStream) {
+          console.error("All Gemini models failed:", lastError);
+          safeEnqueue(controller, {
             type: "error",
             message: "Unable to generate a response right now. Please try again.",
-          })
-        );
-        controller.close();
-        return;
-      }
+          });
+          return;
+        }
 
-      let fullText = "";
-      try {
-        for await (const chunk of responseStream) {
-          const text = chunk.text ?? "";
-          if (text) {
-            fullText += text;
-            controller.enqueue(encodeEvent({ type: "delta", text }));
+        let fullText = "";
+        try {
+          for await (const chunk of responseStream) {
+            if (aborted || req.signal.aborted) {
+              break;
+            }
+            const text = chunk.text ?? "";
+            if (text) {
+              fullText += text;
+              safeEnqueue(controller, { type: "delta", text });
+            }
           }
-        }
 
-        if (!fullText.trim()) {
-          fullText = "I could not generate an answer for that question. Try rephrasing it.";
-          controller.enqueue(encodeEvent({ type: "delta", text: fullText }));
-        }
-
-        if (conversationId && isDbConfigured()) {
-          try {
-            await appendMessage({
-              conversationId,
-              role: "assistant",
-              content: fullText,
-              sources: retrieval.sources,
-              grounded: retrieval.grounded,
-              rewrittenQuery,
-            });
-          } catch (dbErr) {
-            console.error("Failed to save assistant message:", dbErr instanceof Error ? dbErr.message : dbErr);
+          if (aborted || req.signal.aborted) {
+            return;
           }
-        }
 
-        controller.enqueue(encodeEvent({ type: "done", conversationId }));
-      } catch (streamErr) {
-        console.error("Stream interrupted:", streamErr instanceof Error ? streamErr.message : streamErr);
-        controller.enqueue(
-          encodeEvent({
+          const hasGeneratedContent = fullText.trim().length > 0;
+          if (!hasGeneratedContent) {
+            const fallbackText =
+              "I could not generate an answer for that question. Try rephrasing it.";
+            safeEnqueue(controller, { type: "delta", text: fallbackText });
+          }
+
+          let finalConversationId: string | null = ownedConversationId;
+          if (hasGeneratedContent && persistenceEnabled && !aborted && !req.signal.aborted) {
+            try {
+              finalConversationId = await saveConversationTurn({
+                userId,
+                conversationId: ownedConversationId,
+                question: input.question,
+                answer: fullText,
+                seriesFilter: input.series,
+                sources: retrieval.sources,
+                grounded: retrieval.grounded,
+                rewrittenQuery,
+              });
+            } catch (dbErr) {
+              console.error(
+                "Failed to save conversation turn:",
+                dbErr instanceof Error ? dbErr.message : dbErr
+              );
+            }
+          }
+
+          safeEnqueue(controller, { type: "done", conversationId: finalConversationId });
+        } catch (streamErr) {
+          if (aborted || req.signal.aborted) {
+            return;
+          }
+          console.error(
+            "Stream interrupted:",
+            streamErr instanceof Error ? streamErr.message : streamErr
+          );
+          safeEnqueue(controller, {
             type: "error",
             message: "The response stream was interrupted. Please try again.",
-          })
-        );
+          });
+        }
       } finally {
-        controller.close();
+        req.signal.removeEventListener("abort", onAbort);
+        safeClose(controller);
       }
+    },
+    cancel() {
+      aborted = true;
+      closed = true;
     },
   });
 

@@ -1,23 +1,29 @@
 "use client";
 
+import MarkdownContent from "@/app/components/MarkdownContent";
+import { isSafeHttpUrl } from "@/lib/markdown";
 import { parseNdjsonChunk } from "@/lib/ndjson";
 import {
   RETRIEVAL_MODE_LABELS,
   RETRIEVAL_MODES,
   SERIES_LABELS,
   SERIES_VALUES,
+  type ChatStreamEvent,
   type RetrievalMode,
   type Series,
   type SourceCitation,
 } from "@/lib/validation";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   History,
   Loader2,
   MessageSquarePlus,
   Send,
+  Square,
   Trash2,
   X,
 } from "lucide-react";
@@ -60,9 +66,13 @@ export default function ChatPage() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [dbConfigured, setDbConfigured] = useState<boolean>(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const openRequestIdRef = useRef(0);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -81,13 +91,61 @@ export default function ChatPage() {
   useEffect(() => {
     loadConversations();
     inputRef.current?.focus();
+    return () => {
+      abortControllerRef.current?.abort();
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
   }, [loadConversations]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [sidebarOpen]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
+  const stopGenerating = () => {
+    abortControllerRef.current?.abort();
+  };
+
+  const copyMessage = async (id: string, text: string) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedMessageId(id);
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopiedMessageId((curr) => (curr === id ? null : curr));
+      }, 2000);
+    } catch {
+      // Ignore clipboard permission errors silently.
+    }
+  };
+
   const startNewChat = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    openRequestIdRef.current += 1;
+    setLoading(false);
     setMessages([]);
     setConversationId(null);
     setError(null);
@@ -96,14 +154,22 @@ export default function ChatPage() {
   };
 
   const openConversation = async (id: string) => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setLoading(false);
     setError(null);
+
+    const requestId = ++openRequestIdRef.current;
     try {
       const res = await fetch(`/api/conversations/${id}`);
+      if (openRequestIdRef.current !== requestId) return;
       if (!res.ok) {
         setError("Could not load that conversation.");
         return;
       }
       const data = await res.json();
+      if (openRequestIdRef.current !== requestId) return;
+
       setConversationId(data.conversation.id);
       setSeries(data.conversation.series_filter ?? null);
       setMessages(
@@ -115,6 +181,7 @@ export default function ChatPage() {
             sources?: SourceCitation[];
             grounded?: boolean | null;
             rewritten_query?: string | null;
+            mode?: RetrievalMode;
           }) => ({
             id: m.id,
             role: m.role,
@@ -122,12 +189,15 @@ export default function ChatPage() {
             sources: m.sources ?? [],
             grounded: m.grounded ?? null,
             rewrittenQuery: m.rewritten_query ?? null,
+            mode: m.mode,
           })
         )
       );
       setSidebarOpen(false);
     } catch {
-      setError("Network error while loading conversation.");
+      if (openRequestIdRef.current === requestId) {
+        setError("Network error while loading conversation.");
+      }
     }
   };
 
@@ -148,6 +218,10 @@ export default function ChatPage() {
     const trimmed = (overrideText ?? input).trim();
     if (!trimmed || loading) return;
 
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setError(null);
     setInput("");
     setLoading(true);
@@ -155,10 +229,13 @@ export default function ChatPage() {
     const userMsgId = crypto.randomUUID();
     const assistantMsgId = crypto.randomUUID();
 
-    const historyPayload = messages.slice(-10).map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
+    const historyPayload = messages
+      .filter((m) => m.content.trim().length > 0)
+      .slice(-10)
+      .map((m) => ({
+        role: m.role,
+        content: m.content,
+      }));
 
     setMessages((prev) => [
       ...prev,
@@ -166,10 +243,45 @@ export default function ChatPage() {
       { id: assistantMsgId, role: "assistant", content: "", sources: [], grounded: null },
     ]);
 
+    const handleStreamEvent = (event: ChatStreamEvent) => {
+      if (event.type === "meta") {
+        if (event.conversationId) setConversationId(event.conversationId);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? {
+                  ...m,
+                  sources: event.sources,
+                  grounded: event.grounded,
+                  rewrittenQuery:
+                    event.rewrittenQuery !== trimmed ? event.rewrittenQuery : null,
+                  mode: event.mode,
+                }
+              : m
+          )
+        );
+      } else if (event.type === "delta") {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId ? { ...m, content: m.content + event.text } : m
+          )
+        );
+      } else if (event.type === "error") {
+        setError(event.message);
+        setMessages((prev) =>
+          prev.filter((m) => m.id !== assistantMsgId || m.content.trim().length > 0)
+        );
+      } else if (event.type === "done" && event.conversationId) {
+        setConversationId(event.conversationId);
+        loadConversations();
+      }
+    };
+
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           message: trimmed,
           messages: historyPayload,
@@ -178,6 +290,10 @@ export default function ChatPage() {
           conversationId,
         }),
       });
+
+      if (controller.signal.aborted || abortControllerRef.current !== controller) {
+        return;
+      }
 
       if (!res.ok) {
         let message = `Request failed (${res.status}).`;
@@ -204,6 +320,10 @@ export default function ChatPage() {
 
       while (true) {
         const { done, value } = await reader.read();
+        if (controller.signal.aborted || abortControllerRef.current !== controller) {
+          await reader.cancel().catch(() => {});
+          break;
+        }
         if (done) break;
 
         const chunk = decoder.decode(value, { stream: true });
@@ -211,49 +331,52 @@ export default function ChatPage() {
         buffer = parsed.remainder;
 
         for (const event of parsed.events) {
-          if (event.type === "meta") {
-            if (event.conversationId) setConversationId(event.conversationId);
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantMsgId
-                  ? {
-                      ...m,
-                      sources: event.sources,
-                      grounded: event.grounded,
-                      rewrittenQuery:
-                        event.rewrittenQuery !== trimmed ? event.rewrittenQuery : null,
-                      mode: event.mode,
-                    }
-                  : m
-              )
-            );
-          } else if (event.type === "delta") {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantMsgId ? { ...m, content: m.content + event.text } : m
-              )
-            );
-          } else if (event.type === "error") {
-            setError(event.message);
-          } else if (event.type === "done" && event.conversationId) {
-            setConversationId(event.conversationId);
-            loadConversations();
+          if (controller.signal.aborted || abortControllerRef.current !== controller) {
+            break;
           }
+          handleStreamEvent(event);
         }
       }
-    } catch {
-      setError("Network error. Please check your connection and try again.");
+
+      if (!controller.signal.aborted && abortControllerRef.current === controller) {
+        const tail = decoder.decode();
+        const flushed = parseNdjsonChunk(buffer + tail, "\n");
+        for (const event of flushed.events) {
+          handleStreamEvent(event);
+        }
+        setMessages((prev) =>
+          prev.filter((m) => m.id !== assistantMsgId || m.content.trim().length > 0)
+        );
+      }
+    } catch (err) {
+      const isAbort =
+        controller.signal.aborted ||
+        (err instanceof DOMException && err.name === "AbortError");
+      if (!isAbort && abortControllerRef.current === controller) {
+        setError("Network error. Please check your connection and try again.");
+      }
       setMessages((prev) =>
         prev.filter((m) => m.id !== assistantMsgId || m.content.trim().length > 0)
       );
     } finally {
-      setLoading(false);
-      inputRef.current?.focus();
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setLoading(false);
+        inputRef.current?.focus();
+      }
     }
   };
 
   return (
     <div className="mx-auto flex h-[calc(100vh-3.5rem)] w-full max-w-6xl overflow-hidden bg-ground">
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 top-14 z-30 bg-black/60 backdrop-blur-[1px] lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Desktop & mobile history sidebar */}
       <aside
         className={`${
@@ -437,6 +560,11 @@ export default function ChatPage() {
                       <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-ink-muted">
                         Nova
                       </span>
+                      {msg.mode && (
+                        <span className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
+                          {RETRIEVAL_MODE_LABELS[msg.mode] ?? msg.mode}
+                        </span>
+                      )}
                       {msg.grounded === true && (
                         <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
                           <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
@@ -453,16 +581,45 @@ export default function ChatPage() {
                           searched: &ldquo;{msg.rewrittenQuery}&rdquo;
                         </span>
                       )}
+                      {msg.content.trim().length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => copyMessage(msg.id, msg.content)}
+                          aria-label={
+                            copiedMessageId === msg.id
+                              ? "Copied response"
+                              : "Copy response"
+                          }
+                          className="ml-auto inline-flex items-center gap-1 rounded border border-line bg-ground px-1.5 py-0.5 font-mono text-[10px] text-ink-muted hover:border-ember/50 hover:text-ink transition-colors"
+                        >
+                          {copiedMessageId === msg.id ? (
+                            <>
+                              <Check
+                                className="h-2.5 w-2.5 text-emerald-300"
+                                aria-hidden="true"
+                              />
+                              <span className="text-emerald-300">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-2.5 w-2.5" aria-hidden="true" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
 
-                    <div className="text-sm leading-relaxed text-ink/95 whitespace-pre-wrap">
-                      {msg.content || (
-                        <span className="inline-flex items-center gap-2 text-ink-muted">
+                    {msg.content ? (
+                      <MarkdownContent content={msg.content} />
+                    ) : (
+                      <div className="text-sm leading-relaxed text-ink-muted">
+                        <span className="inline-flex items-center gap-2">
                           <Loader2 className="h-3.5 w-3.5 animate-spin text-ember-soft" />
                           Searching and drafting...
                         </span>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     {msg.sources && msg.sources.length > 0 && (
                       <div className="border-t border-line pt-2.5">
@@ -470,31 +627,53 @@ export default function ChatPage() {
                           Sources
                         </p>
                         <div className="flex flex-wrap gap-1.5">
-                          {msg.sources.map((src) => (
-                            <a
-                              key={src.url || src.title}
-                              href={src.url || undefined}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-line bg-ground px-2 py-1 font-mono text-[10px] text-ink-muted hover:border-ember/50 hover:text-ink transition-colors"
-                            >
-                              <span>{src.title}</span>
-                              {src.matchedBy && (
-                                <span
-                                  className={`rounded px-1 py-px text-[9px] uppercase ${
-                                    src.matchedBy === "both"
-                                      ? "bg-emerald-500/15 text-emerald-300"
-                                      : src.matchedBy === "lexical"
-                                        ? "bg-amber-500/15 text-amber-300"
-                                        : "bg-sky-500/15 text-sky-300"
-                                  }`}
-                                >
-                                  {src.matchedBy}
-                                </span>
-                              )}
-                              {src.url && <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />}
-                            </a>
-                          ))}
+                          {msg.sources.map((src, idx) => {
+                            const safeUrl =
+                              src.url && isSafeHttpUrl(src.url) ? src.url : null;
+                            const badgeContent = (
+                              <>
+                                <span>{src.title}</span>
+                                {src.matchedBy && (
+                                  <span
+                                    className={`rounded px-1 py-px text-[9px] uppercase ${
+                                      src.matchedBy === "both"
+                                        ? "bg-emerald-500/15 text-emerald-300"
+                                        : src.matchedBy === "lexical"
+                                          ? "bg-amber-500/15 text-amber-300"
+                                          : "bg-sky-500/15 text-sky-300"
+                                    }`}
+                                  >
+                                    {src.matchedBy}
+                                  </span>
+                                )}
+                                {safeUrl && (
+                                  <ExternalLink
+                                    className="h-2.5 w-2.5"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </>
+                            );
+
+                            return safeUrl ? (
+                              <a
+                                key={`${src.url || src.title}-${idx}`}
+                                href={safeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded border border-line bg-ground px-2 py-1 font-mono text-[10px] text-ink-muted hover:border-ember/50 hover:text-ink transition-colors"
+                              >
+                                {badgeContent}
+                              </a>
+                            ) : (
+                              <span
+                                key={`${src.url || src.title}-${idx}`}
+                                className="inline-flex items-center gap-1 rounded border border-line bg-ground px-2 py-1 font-mono text-[10px] text-ink-muted"
+                              >
+                                {badgeContent}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -524,35 +703,49 @@ export default function ChatPage() {
               e.preventDefault();
               sendMessage();
             }}
-            className="mx-auto flex max-w-3xl items-center gap-2 rounded-lg border border-line bg-surface p-1.5 focus-within:border-ember/70 transition-colors"
+            className="mx-auto flex max-w-3xl items-end gap-2 rounded-lg border border-line bg-surface p-1.5 focus-within:border-ember/70 transition-colors"
           >
-            <input
+            <textarea
               ref={inputRef}
-              type="text"
+              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  sendMessage();
+                }
+              }}
               placeholder={
                 series
-                  ? `Ask about ${SERIES_LABELS[series]}...`
-                  : "Ask about One Piece, Naruto, or Bleach..."
+                  ? `Ask about ${SERIES_LABELS[series]}... (Shift+Enter for newline)`
+                  : "Ask about One Piece, Naruto, or Bleach... (Shift+Enter for newline)"
               }
               maxLength={2000}
               disabled={loading}
               aria-label="Ask a question"
-              className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none disabled:opacity-50"
+              className="min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none disabled:opacity-50"
             />
-            <button
-              type="submit"
-              disabled={loading || !input.trim()}
-              aria-label="Send message"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-ember text-ground hover:bg-ember-soft disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
+            {loading ? (
+              <button
+                type="button"
+                onClick={stopGenerating}
+                aria-label="Stop generating"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-ember/50 bg-ember/15 px-3 text-xs font-medium text-ember-soft hover:bg-ember/25 transition-colors"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Stop</span>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                aria-label="Send message"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-ember text-ground hover:bg-ember-soft disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
+              >
                 <Send className="h-4 w-4" />
-              )}
-            </button>
+              </button>
+            )}
           </form>
         </div>
       </main>

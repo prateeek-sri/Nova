@@ -70,7 +70,13 @@ SOURCES: list[SourceSpec] = [
 
 def clean_extract(text: str) -> str:
     """Normalize plain-text Wikipedia extracts and drop empty boilerplate sections."""
-    cut_markers = ("\n== References ==", "\n== External links ==", "\n== See also ==", "\n== Notes ==")
+    cut_markers = (
+        "\n== References ==",
+        "\n== External links ==",
+        "\n== See also ==",
+        "\n== Notes ==",
+        "\n== Further reading ==",
+    )
     cleaned = text
     for marker in cut_markers:
         idx = cleaned.find(marker)
@@ -103,15 +109,38 @@ def chunk_text(
     while start < total:
         end = min(start + chunk_size, total)
         if end < total:
-            split_at = normalized.rfind(" ", start + chunk_size // 2, end)
-            if split_at != -1:
-                end = split_at
+            half_start = start + chunk_size // 2
+            for pos in range(end - 1, half_start - 1, -1):
+                if normalized[pos].isspace():
+                    end = pos
+                    break
         piece = normalized[start:end].strip()
         if piece:
             chunks.append(piece)
         if end >= total:
             break
-        start = max(end - overlap, start + 1)
+
+        raw_start = max(end - overlap, start + 1)
+        if raw_start < total:
+            if not normalized[raw_start - 1].isspace() and not normalized[raw_start].isspace():
+                search_limit = min(end + 1, total)
+                ws_match = re.search(r"\s", normalized[raw_start:search_limit])
+                if ws_match:
+                    next_start = raw_start + ws_match.start()
+                    while next_start < total and normalized[next_start].isspace():
+                        next_start += 1
+                    start = next_start if next_start < total else raw_start
+                else:
+                    start = raw_start
+            elif normalized[raw_start].isspace():
+                next_start = raw_start
+                while next_start < total and normalized[next_start].isspace():
+                    next_start += 1
+                start = next_start if next_start < total else raw_start
+            else:
+                start = raw_start
+        else:
+            start = raw_start
 
     return chunks
 

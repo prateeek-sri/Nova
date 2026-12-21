@@ -1,6 +1,8 @@
 import type { MatchOrigin, SourceCitation } from "./validation";
 
 export const GROUNDING_SIMILARITY_THRESHOLD = 0.55;
+export const HYBRID_GROUNDING_THRESHOLD = 0.40;
+export const LEXICAL_GROUNDING_MIN_RANK = 0.05;
 export const RRF_K = 60;
 
 export interface RetrievedChunk {
@@ -10,6 +12,8 @@ export interface RetrievedChunk {
   url: string;
   series: string;
   score: number | null;
+  lexicalScore?: number;
+  lexicalStrictMatch?: boolean;
   matchedBy?: MatchOrigin;
   rrfScore?: number;
 }
@@ -62,6 +66,26 @@ export function reciprocalRankFusion(
     if (existing) {
       existing.rrfScore += contribution;
       existing.hasLexical = true;
+      const incomingLexicalScore =
+        typeof chunk.lexicalScore === "number" ? chunk.lexicalScore : undefined;
+      const existingLexicalScore =
+        typeof existing.chunk.lexicalScore === "number"
+          ? existing.chunk.lexicalScore
+          : undefined;
+      const nextLexicalScore =
+        incomingLexicalScore !== undefined &&
+        (existingLexicalScore === undefined || incomingLexicalScore > existingLexicalScore)
+          ? incomingLexicalScore
+          : existingLexicalScore;
+      const nextStrictMatch =
+        existing.chunk.lexicalStrictMatch === true || chunk.lexicalStrictMatch === true
+          ? true
+          : existing.chunk.lexicalStrictMatch ?? chunk.lexicalStrictMatch;
+      existing.chunk = {
+        ...existing.chunk,
+        ...(nextLexicalScore !== undefined ? { lexicalScore: nextLexicalScore } : {}),
+        ...(nextStrictMatch !== undefined ? { lexicalStrictMatch: nextStrictMatch } : {}),
+      };
     } else {
       fused.set(key, {
         chunk: { ...chunk },
@@ -146,12 +170,23 @@ export function deduplicateSources(chunks: RetrievedChunk[]): SourceCitation[] {
         ? "both"
         : chunk.matchedBy ?? existing?.matchedBy;
 
-    if (!existing || (chunk.score ?? -1) > (existing.score ?? -1)) {
+    const effectiveScore =
+      chunk.matchedBy === "lexical" || typeof chunk.score !== "number"
+        ? null
+        : chunk.score;
+    const roundedScore =
+      effectiveScore !== null ? Number(effectiveScore.toFixed(3)) : null;
+
+    if (
+      !existing ||
+      (roundedScore !== null &&
+        (existing.score === null || roundedScore > existing.score))
+    ) {
       seen.set(key, {
         title: chunk.title || "Wikipedia",
         url: chunk.url || "",
         series: chunk.series || "unknown",
-        score: chunk.score !== null ? Number(chunk.score.toFixed(3)) : null,
+        score: roundedScore,
         matchedBy: mergedOrigin,
       });
     } else if (mergedOrigin && existing.matchedBy !== mergedOrigin) {
@@ -166,14 +201,32 @@ export function isGroundedFromChunks(
   threshold = GROUNDING_SIMILARITY_THRESHOLD
 ): boolean {
   if (chunks.length === 0) return false;
-  if (chunks.some((c) => c.matchedBy === "both" || c.matchedBy === "lexical")) {
+
+  for (const c of chunks) {
+    if (c.matchedBy === "both") {
+      if (c.score === null || c.score >= HYBRID_GROUNDING_THRESHOLD) {
+        return true;
+      }
+    } else if (c.matchedBy === "lexical") {
+      const rank = c.lexicalScore ?? c.score ?? 0;
+      if (c.lexicalStrictMatch !== false && rank >= LEXICAL_GROUNDING_MIN_RANK) {
+        return true;
+      }
+    }
+  }
+
+  const denseChunks = chunks.filter(
+    (c) => c.matchedBy !== "both" && c.matchedBy !== "lexical"
+  );
+  if (denseChunks.length === 0) {
+    return false;
+  }
+
+  const scoredDense = denseChunks.filter((c) => typeof c.score === "number");
+  if (scoredDense.length === 0) {
     return true;
   }
-  const scored = chunks.filter((c) => typeof c.score === "number");
-  if (scored.length === 0) {
-    return true;
-  }
-  return scored.some((c) => (c.score as number) >= threshold);
+  return scoredDense.some((c) => (c.score as number) >= threshold);
 }
 
 export function needsQueryRewrite(question: string, history: Turn[]): boolean {
