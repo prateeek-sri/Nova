@@ -1,0 +1,122 @@
+[
+  {
+    "id": "op-1",
+    "series": "one_piece",
+    "question": "Who is the captain of the Straw Hat Pirates and what Devil Fruit did he eat?",
+    "expected_titles": ["Monkey D. Luffy", "Straw Hat Pirates", "One Piece"]
+  },
+  {
+    "id": "op-2",
+    "series": "one_piece",
+    "question": "What fighting style does Roronoa Zoro use?",
+    "expected_titles": ["Roronoa Zoro"]
+  },
+  {
+    "id": "op-3",
+    "series": "one_piece",
+    "question": "What role does Nami serve on the Straw Hat crew?",
+    "expected_titles": ["Nami (One Piece)", "Straw Hat Pirates"]
+  },
+  {
+    "id": "op-4",
+    "series": "one_piece",
+    "question": "Why does Sanji refuse to fight women or use his hands in combat?",
+    "expected_titles": ["Sanji (One Piece)"]
+  },
+  {
+    "id": "op-5",
+    "series": "one_piece",
+    "question": "What treasure are pirates searching for in One Piece?",
+    "expected_titles": ["One Piece"]
+  },
+  {
+    "id": "op-6",
+    "series": "one_piece",
+    "question": "Which arc is adapted in season 21 of the One Piece anime?",
+    "expected_titles": ["One Piece (season 21)", "One Piece"]
+  },
+  {
+    "id": "op-7",
+    "series": "one_piece",
+    "question": "Who created the One Piece manga and when did it begin serialization?",
+    "expected_titles": ["One Piece"]
+  },
+  {
+    "id": "nr-1",
+    "series": "naruto",
+    "question": "Which tailed beast is sealed inside Naruto Uzumaki?",
+    "expected_titles": ["Naruto Uzumaki", "Naruto"]
+  },
+  {
+    "id": "nr-2",
+    "series": "naruto",
+    "question": "Why did Sasuke Uchiha leave Konohagakure?",
+    "expected_titles": ["Sasuke Uchiha", "Naruto"]
+  },
+  {
+    "id": "nr-3",
+    "series": "naruto",
+    "question": "What is the primary goal of the Akatsuki organization?",
+    "expected_titles": ["Akatsuki (Naruto)"]
+  },
+  {
+    "id": "nr-4",
+    "series": "naruto",
+    "question": "Who is Kakashi Hatake's team and what eye technique is he known for?",
+    "expected_titles": ["Kakashi Hatake"]
+  },
+  {
+    "id": "nr-5",
+    "series": "naruto",
+    "question": "Why did Itachi Uchiha massacre the Uchiha clan?",
+    "expected_titles": ["Itachi Uchiha", "Sasuke Uchiha"]
+  },
+  {
+    "id": "nr-6",
+    "series": "naruto",
+    "question": "What role does Sakura Haruno develop during Naruto Shippuden?",
+    "expected_titles": ["Sakura Haruno", "Naruto Shippuden"]
+  },
+  {
+    "id": "nr-7",
+    "series": "naruto",
+    "question": "How does Naruto Shippuden relate to the original Naruto anime?",
+    "expected_titles": ["Naruto Shippuden", "Naruto"]
+  },
+  {
+    "id": "bl-1",
+    "series": "bleach",
+    "question": "How does Ichigo Kurosaki initially gain Soul Reaper powers?",
+    "expected_titles": ["Ichigo Kurosaki", "Rukia Kuchiki", "Bleach (manga)"]
+  },
+  {
+    "id": "bl-2",
+    "series": "bleach",
+    "question": "What is the Gotei 13 in Soul Society?",
+    "expected_titles": ["Gotei 13", "Bleach (manga)"]
+  },
+  {
+    "id": "bl-3",
+    "series": "bleach",
+    "question": "What are Hollows in Bleach and how do they form?",
+    "expected_titles": ["Hollow (Bleach)"]
+  },
+  {
+    "id": "bl-4",
+    "series": "bleach",
+    "question": "Who is the main antagonist leading the Quincy army in Thousand-Year Blood War?",
+    "expected_titles": ["Bleach: Thousand-Year Blood War"]
+  },
+  {
+    "id": "bl-5",
+    "series": "bleach",
+    "question": "What division did Sosuke Aizen captain before betraying Soul Society?",
+    "expected_titles": ["Sosuke Aizen", "Gotei 13"]
+  },
+  {
+    "id": "bl-6",
+    "series": "bleach",
+    "question": "Who is Rukia Kuchiki and what connection does she have to Ichigo?",
+    "expected_titles": ["Rukia Kuchiki", "Ichigo Kurosaki"]
+  }
+]

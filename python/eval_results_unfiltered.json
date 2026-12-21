@@ -1,0 +1,387 @@
+{
+  "label": "unfiltered",
+  "k": 5,
+  "filtered": false,
+  "summary": {
+    "count": 20,
+    "recall@5": 0.9,
+    "mrr@5": 0.8125,
+    "series_accuracy": 0.95
+  },
+  "rows": [
+    {
+      "id": "op-1",
+      "series": "one_piece",
+      "expected_titles": [
+        "Monkey D. Luffy",
+        "Straw Hat Pirates",
+        "One Piece"
+      ],
+      "retrieved_titles": [
+        "Monkey D. Luffy",
+        "Straw Hat Pirates",
+        "Monkey D. Luffy",
+        "Monkey D. Luffy",
+        "Monkey D. Luffy"
+      ],
+      "top_similarity": 0.8805507,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "op-2",
+      "series": "one_piece",
+      "expected_titles": [
+        "Roronoa Zoro"
+      ],
+      "retrieved_titles": [
+        "Roronoa Zoro",
+        "Roronoa Zoro",
+        "Roronoa Zoro",
+        "Roronoa Zoro",
+        "Roronoa Zoro"
+      ],
+      "top_similarity": 0.85792136,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "op-3",
+      "series": "one_piece",
+      "expected_titles": [
+        "Nami (One Piece)",
+        "Straw Hat Pirates"
+      ],
+      "retrieved_titles": [
+        "Nami (One Piece)",
+        "Straw Hat Pirates",
+        "Nami (One Piece)",
+        "Nami (One Piece)",
+        "Straw Hat Pirates"
+      ],
+      "top_similarity": 0.8873451,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "op-4",
+      "series": "one_piece",
+      "expected_titles": [
+        "Sanji (One Piece)"
+      ],
+      "retrieved_titles": [
+        "Sanji (One Piece)",
+        "Sanji (One Piece)",
+        "Sanji (One Piece)",
+        "Sanji (One Piece)",
+        "Sanji (One Piece)"
+      ],
+      "top_similarity": 0.88961136,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "op-5",
+      "series": "one_piece",
+      "expected_titles": [
+        "One Piece"
+      ],
+      "retrieved_titles": [
+        "List of One Piece characters",
+        "Straw Hat Pirates",
+        "Straw Hat Pirates",
+        "One Piece",
+        "One Piece"
+      ],
+      "top_similarity": 0.8590852,
+      "hit": true,
+      "rr": 0.25,
+      "series_match": true
+    },
+    {
+      "id": "op-6",
+      "series": "one_piece",
+      "expected_titles": [
+        "One Piece (season 21)",
+        "One Piece"
+      ],
+      "retrieved_titles": [
+        "One Piece (season 21)",
+        "One Piece (season 21)",
+        "Straw Hat Pirates",
+        "One Piece",
+        "One Piece"
+      ],
+      "top_similarity": 0.8408673,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "op-7",
+      "series": "one_piece",
+      "expected_titles": [
+        "One Piece"
+      ],
+      "retrieved_titles": [
+        "One Piece",
+        "One Piece",
+        "List of One Piece characters",
+        "One Piece",
+        "Monkey D. Luffy"
+      ],
+      "top_similarity": 0.8758042,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "nr-1",
+      "series": "naruto",
+      "expected_titles": [
+        "Naruto Uzumaki",
+        "Naruto"
+      ],
+      "retrieved_titles": [
+        "Naruto Uzumaki",
+        "Akatsuki (Naruto)",
+        "Naruto Shippuden",
+        "Naruto",
+        "Akatsuki (Naruto)"
+      ],
+      "top_similarity": 0.86452556,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "nr-2",
+      "series": "naruto",
+      "expected_titles": [
+        "Sasuke Uchiha",
+        "Naruto"
+      ],
+      "retrieved_titles": [
+        "Sasuke Uchiha",
+        "Sasuke Uchiha",
+        "Sasuke Uchiha",
+        "Sasuke Uchiha",
+        "Sasuke Uchiha"
+      ],
+      "top_similarity": 0.8799956,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "nr-3",
+      "series": "naruto",
+      "expected_titles": [
+        "Akatsuki (Naruto)"
+      ],
+      "retrieved_titles": [
+        "Naruto",
+        "Naruto Shippuden",
+        "Sosuke Aizen",
+        "Gotei 13",
+        "List of Bleach characters"
+      ],
+      "top_similarity": 0.8473676,
+      "hit": false,
+      "rr": 0.0,
+      "series_match": true
+    },
+    {
+      "id": "nr-4",
+      "series": "naruto",
+      "expected_titles": [
+        "Kakashi Hatake"
+      ],
+      "retrieved_titles": [
+        "Gotei 13",
+        "Gotei 13",
+        "Gotei 13",
+        "Sosuke Aizen",
+        "Gotei 13"
+      ],
+      "top_similarity": 0.76335424,
+      "hit": false,
+      "rr": 0.0,
+      "series_match": false
+    },
+    {
+      "id": "nr-5",
+      "series": "naruto",
+      "expected_titles": [
+        "Itachi Uchiha",
+        "Sasuke Uchiha"
+      ],
+      "retrieved_titles": [
+        "Itachi Uchiha",
+        "Itachi Uchiha",
+        "Itachi Uchiha",
+        "Itachi Uchiha",
+        "Itachi Uchiha"
+      ],
+      "top_similarity": 0.8771665,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "nr-6",
+      "series": "naruto",
+      "expected_titles": [
+        "Sakura Haruno",
+        "Naruto Shippuden"
+      ],
+      "retrieved_titles": [
+        "Sakura Haruno",
+        "Sakura Haruno",
+        "Sakura Haruno",
+        "Sakura Haruno",
+        "Sakura Haruno"
+      ],
+      "top_similarity": 0.87600005,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "nr-7",
+      "series": "naruto",
+      "expected_titles": [
+        "Naruto Shippuden",
+        "Naruto"
+      ],
+      "retrieved_titles": [
+        "Naruto Shippuden",
+        "Naruto Shippuden",
+        "Naruto Shippuden",
+        "Naruto Shippuden",
+        "Naruto Shippuden"
+      ],
+      "top_similarity": 0.85682416,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "bl-1",
+      "series": "bleach",
+      "expected_titles": [
+        "Ichigo Kurosaki",
+        "Rukia Kuchiki",
+        "Bleach (manga)"
+      ],
+      "retrieved_titles": [
+        "Ichigo Kurosaki",
+        "Ichigo Kurosaki",
+        "Ichigo Kurosaki",
+        "Ichigo Kurosaki",
+        "List of Bleach characters"
+      ],
+      "top_similarity": 0.90198004,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "bl-2",
+      "series": "bleach",
+      "expected_titles": [
+        "Gotei 13",
+        "Bleach (manga)"
+      ],
+      "retrieved_titles": [
+        "Gotei 13",
+        "Gotei 13",
+        "Gotei 13",
+        "Gotei 13",
+        "Gotei 13"
+      ],
+      "top_similarity": 0.89545035,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "bl-3",
+      "series": "bleach",
+      "expected_titles": [
+        "Hollow (Bleach)"
+      ],
+      "retrieved_titles": [
+        "Hollow (Bleach)",
+        "Hollow (Bleach)",
+        "Hollow (Bleach)",
+        "Hollow (Bleach)",
+        "Hollow (Bleach)"
+      ],
+      "top_similarity": 0.8768217,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "bl-4",
+      "series": "bleach",
+      "expected_titles": [
+        "Bleach: Thousand-Year Blood War"
+      ],
+      "retrieved_titles": [
+        "Gotei 13",
+        "Bleach: Thousand-Year Blood War",
+        "List of Bleach characters",
+        "Bleach (manga)",
+        "List of Bleach characters"
+      ],
+      "top_similarity": 0.85900503,
+      "hit": true,
+      "rr": 0.5,
+      "series_match": true
+    },
+    {
+      "id": "bl-5",
+      "series": "bleach",
+      "expected_titles": [
+        "Sosuke Aizen",
+        "Gotei 13"
+      ],
+      "retrieved_titles": [
+        "Sosuke Aizen",
+        "List of Bleach characters",
+        "List of Bleach characters",
+        "Sosuke Aizen",
+        "Bleach (manga)"
+      ],
+      "top_similarity": 0.8989227,
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true
+    },
+    {
+      "id": "bl-6",
+      "series": "bleach",
+      "expected_titles": [
+        "Rukia Kuchiki",
+        "Ichigo Kurosaki"
+      ],
+      "retrieved_titles": [
+        "List of Bleach characters",
+        "Rukia Kuchiki",
+        "Rukia Kuchiki",
+        "Rukia Kuchiki",
+        "Ichigo Kurosaki"
+      ],
+      "top_similarity": 0.8897895,
+      "hit": true,
+      "rr": 0.5,
+      "series_match": true
+    }
+  ]
+}

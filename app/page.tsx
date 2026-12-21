@@ -1,248 +1,198 @@
 "use client";
 
-import { useUser, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
+import { ClerkLoaded, ClerkLoading, SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
+import { ArrowRight, CheckCircle2, ExternalLink, Filter, History, Radio } from "lucide-react";
 import Link from "next/link";
-import { MessageSquare, Zap, Brain, Rocket, Sparkles, Search, BookOpen } from "lucide-react";
+
+const SERIES = [
+  {
+    name: "One Piece",
+    scope: "Characters, Devil Fruits, Haki, Straw Hat crew, major sagas, and Yonko arcs.",
+    tag: "one_piece",
+  },
+  {
+    name: "Naruto",
+    scope: "Chakra systems, Jutsu, Tailed Beasts, Akatsuki, Shippuden, and Shinobi villages.",
+    tag: "naruto",
+  },
+  {
+    name: "Bleach",
+    scope: "Zanpakutō, Bankai, Soul Society, Gotei 13, Hollows, and Thousand-Year Blood War.",
+    tag: "bleach",
+  },
+];
+
+const PIPELINE = [
+  {
+    icon: Filter,
+    title: "Series-filtered vector retrieval",
+    body: "Questions are embedded at 768 dimensions with cosine similarity against cleaned Wikipedia extracts in AstraDB, optionally filtered to one series.",
+  },
+  {
+    icon: Radio,
+    title: "Streaming answers with citations",
+    body: "Replies stream over NDJSON as Gemini generates them. Each answer is labeled from sources or general knowledge, with links to matched pages.",
+  },
+  {
+    icon: History,
+    title: "Follow-up memory in Postgres",
+    body: "Short follow-ups like \"What about his brother?\" are rewritten into standalone queries before search. History is stored in PostgreSQL when configured.",
+  },
+];
 
 export default function HomePage() {
-  const { user, isSignedIn } = useUser();
-
   return (
-    <div className="min-h-screen bg-[#050510] text-white noise">
-      {/* === Animated Background Orbs === */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-[-10%] left-[-5%] w-[500px] h-[500px] rounded-full bg-gradient-to-br from-orange-500/8 to-red-500/5 blur-[100px] animate-float" />
-        <div className="absolute top-[20%] right-[-10%] w-[600px] h-[600px] rounded-full bg-gradient-to-br from-blue-500/6 to-purple-500/4 blur-[120px] animate-float-delayed" />
-        <div className="absolute bottom-[-10%] left-[30%] w-[400px] h-[400px] rounded-full bg-gradient-to-br from-orange-500/5 to-yellow-500/3 blur-[80px] animate-glow-pulse" />
-      </div>
+    <main className="flex-1 bg-ground">
+      {/* Split Editorial Hero */}
+      <section className="mx-auto grid max-w-6xl gap-12 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-12 lg:items-center lg:gap-10 lg:pt-24">
+        <div className="lg:col-span-7">
+          <p className="font-mono text-xs uppercase tracking-[0.14em] text-ember-soft">
+            One Piece · Naruto · Bleach
+          </p>
+          <h1 className="mt-4 font-display text-4xl font-extrabold tracking-tight text-ink sm:text-5xl lg:text-6xl lg:leading-[1.05]">
+            Anime lore answers you can actually verify.
+          </h1>
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-ink-muted sm:text-lg">
+            Nova searches a knowledge base built from Wikipedia articles on the Big 3,
+            streams concise answers from Gemini, and shows which pages backed the reply.
+            When retrieval comes up empty, it tells you.
+          </p>
 
-      {/* === Grid Pattern Overlay === */}
-      <div className="fixed inset-0 pointer-events-none opacity-[0.015]"
-        style={{
-          backgroundImage: `linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)`,
-          backgroundSize: '60px 60px'
-        }}
-      />
-
-      {/* === Hero Section === */}
-      <section className="relative z-10 flex flex-col justify-center items-center text-center pt-36 pb-24 px-6">
-        {/* Badge */}
-        <div className="animate-slide-up mb-8">
-          <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-medium tracking-wide uppercase glass border border-orange-500/20 text-orange-300">
-            <Sparkles className="w-3 h-3" />
-            Powered by Gemini AI & AstraDB
-          </span>
-        </div>
-
-        {/* Title */}
-        <h1 className="animate-slide-up text-6xl md:text-8xl font-black tracking-tight mb-6 leading-[0.9]"
-            style={{ fontFamily: "'Space Grotesk', sans-serif", animationDelay: "0.1s", animationFillMode: "both" }}>
-          <span className="gradient-text animate-gradient-shift glow-text-orange">Nova</span>
-        </h1>
-
-        <p className="animate-slide-up text-lg md:text-xl text-gray-400 max-w-xl mb-4 leading-relaxed font-light"
-           style={{ animationDelay: "0.2s", animationFillMode: "both" }}>
-          Your AI companion for the legendary{" "}
-          <span className="text-orange-400 font-medium">Big 3</span> anime.
-        </p>
-
-        <p className="animate-slide-up text-sm text-gray-500 max-w-md mb-10"
-           style={{ animationDelay: "0.3s", animationFillMode: "both" }}>
-          Deep knowledge of One Piece, Naruto & Bleach — characters, arcs, power systems, and lore.
-        </p>
-
-        {/* CTA Buttons */}
-        <div className="animate-slide-up flex flex-col sm:flex-row gap-4 justify-center items-center"
-             style={{ animationDelay: "0.4s", animationFillMode: "both" }}>
-          {isSignedIn ? (
-            <>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <ClerkLoading>
               <Link
-                href="/chat"
-                className="group relative flex items-center gap-2.5 px-8 py-3.5 rounded-xl text-base font-semibold transition-all duration-300 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white shadow-lg shadow-orange-600/25 hover:shadow-orange-500/40 hover:scale-[1.03]"
+                href="/sign-in"
+                className="inline-flex items-center gap-2 rounded-md bg-ember px-5 py-2.5 text-sm font-semibold text-ground hover:bg-ember-soft transition-colors"
               >
-                <MessageSquare className="w-4 h-4 transition-transform group-hover:rotate-12" />
-                Start Chatting
+                Sign in to chat
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <UserButton afterSignOutUrl="/" />
-            </>
-          ) : (
-            <>
-              <SignInButton mode="modal">
-                <button className="group relative flex items-center gap-2.5 px-8 py-3.5 rounded-xl text-base font-semibold transition-all duration-300 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white shadow-lg shadow-orange-600/25 hover:shadow-orange-500/40 hover:scale-[1.03]">
-                  <Rocket className="w-4 h-4 transition-transform group-hover:-translate-y-0.5" />
-                  Get Started
-                </button>
-              </SignInButton>
-              <SignUpButton mode="modal">
-                <button className="px-8 py-3.5 rounded-xl text-base font-medium text-gray-300 glass hover:bg-white/[0.06] border border-white/10 hover:border-orange-500/30 transition-all duration-300 hover:scale-[1.03]">
-                  Create Account
-                </button>
-              </SignUpButton>
-            </>
-          )}
+              <Link
+                href="/sign-up"
+                className="rounded-md border border-line bg-surface px-5 py-2.5 text-sm font-medium text-ink hover:border-ink-muted/50 transition-colors"
+              >
+                Create account
+              </Link>
+            </ClerkLoading>
+            <ClerkLoaded>
+              <SignedIn>
+                <Link
+                  href="/chat"
+                  className="inline-flex items-center gap-2 rounded-md bg-ember px-5 py-2.5 text-sm font-semibold text-ground hover:bg-ember-soft transition-colors"
+                >
+                  Open chat
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </SignedIn>
+              <SignedOut>
+                <SignInButton mode="modal" fallbackRedirectUrl="/chat">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-2 rounded-md bg-ember px-5 py-2.5 text-sm font-semibold text-ground hover:bg-ember-soft transition-colors"
+                  >
+                    Sign in to chat
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </SignInButton>
+                <Link
+                  href="/sign-up"
+                  className="rounded-md border border-line bg-surface px-5 py-2.5 text-sm font-medium text-ink hover:border-ink-muted/50 transition-colors"
+                >
+                  Create account
+                </Link>
+              </SignedOut>
+            </ClerkLoaded>
+          </div>
         </div>
 
-        {isSignedIn && (
-          <p className="text-gray-500 mt-5 text-sm animate-fade-in">
-            Welcome back, <span className="text-orange-400 font-medium">{user?.firstName}</span>
-          </p>
-        )}
+        {/* Signature visual anchor: transparent sample output */}
+        <div className="lg:col-span-5">
+          <div className="rounded-lg border border-line bg-surface p-5">
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                Sample response
+              </span>
+              <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                From sources
+              </span>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div className="ml-auto max-w-[85%] rounded-md bg-surface-elevated px-3.5 py-2.5 text-sm text-ink">
+                How does Bankai differ from Shikai?
+              </div>
+
+              <div className="space-y-3 text-sm leading-relaxed text-ink/90">
+                <p>
+                  Shikai is the initial release of a Zanpakutō, unlocked by learning its
+                  name. Bankai is the final release, typically increasing combat output
+                  significantly and granting new techniques tied to that spirit.
+                </p>
+                <div className="border-t border-line pt-3">
+                  <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                    Retrieved excerpts (filter: bleach)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <span className="inline-flex items-center gap-1 rounded border border-line bg-ground px-2.5 py-1 font-mono text-[11px] text-ink-muted">
+                      Bleach (manga)
+                      <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded border border-line bg-ground px-2.5 py-1 font-mono text-[11px] text-ink-muted">
+                      Ichigo Kurosaki
+                      <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
-      {/* === Anime Showcase === */}
-      <section className="relative z-10 max-w-6xl mx-auto px-6 py-20">
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold mb-3" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-            <span className="gradient-text-cool">The Big 3</span>
+      {/* Series Coverage */}
+      <section className="border-t border-line bg-surface/40">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+          <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <h2 className="font-display text-2xl font-bold tracking-tight text-ink">
+              Indexed knowledge base
+            </h2>
+            <p className="text-sm text-ink-muted">
+              Cleaned Wikipedia extracts, chunked and tagged by series.
+            </p>
+          </div>
+
+          <div className="grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
+            {SERIES.map((item) => (
+              <div key={item.tag} className="bg-ground p-6">
+                <span className="font-mono text-[11px] text-ember-soft">{item.tag}</span>
+                <h3 className="mt-2 font-display text-xl font-semibold text-ink">
+                  {item.name}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-ink-muted">{item.scope}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How Retrieval Works */}
+      <section className="border-t border-line">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+          <h2 className="mb-8 font-display text-2xl font-bold tracking-tight text-ink">
+            How answers are grounded
           </h2>
-          <p className="text-gray-500 text-sm max-w-md mx-auto">
-            Ask anything about the most iconic anime series ever created
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <AnimeShowcaseCard
-            emoji="🏴‍☠️"
-            title="One Piece"
-            items={["Devil Fruits & Haki", "Straw Hat Crew", "The Grand Line", "Yonko & Warlords"]}
-            accentColor="orange"
-          />
-          <AnimeShowcaseCard
-            emoji="🍥"
-            title="Naruto"
-            items={["Jutsu & Chakra", "Tailed Beasts", "Akatsuki", "Shinobi Villages"]}
-            accentColor="yellow"
-          />
-          <AnimeShowcaseCard
-            emoji="💀"
-            title="Bleach"
-            items={["Zanpakutō & Bankai", "Soul Society", "Gotei 13", "Thousand-Year Blood War"]}
-            accentColor="blue"
-          />
+          <div className="grid gap-8 md:grid-cols-3">
+            {PIPELINE.map(({ icon: Icon, title, body }) => (
+              <div key={title} className="space-y-3">
+                <Icon className="h-5 w-5 text-ember-soft" aria-hidden="true" />
+                <h3 className="font-display text-base font-semibold text-ink">{title}</h3>
+                <p className="text-sm leading-relaxed text-ink-muted">{body}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
-
-      {/* === Features Section === */}
-      <section className="relative z-10 max-w-5xl mx-auto px-6 py-20">
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold mb-3" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-            Why <span className="gradient-text">Nova</span>?
-          </h2>
-          <p className="text-gray-500 text-sm max-w-md mx-auto">
-            Built with cutting-edge AI for the ultimate anime experience
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <FeatureCard
-            icon={<Brain className="w-6 h-6" />}
-            title="Deep Knowledge"
-            desc="Trained on extensive wiki data covering lore, abilities, and story arcs from all three series."
-          />
-          <FeatureCard
-            icon={<Search className="w-6 h-6" />}
-            title="Vector Search"
-            desc="Uses AstraDB to find the most relevant anime knowledge for your questions in milliseconds."
-          />
-          <FeatureCard
-            icon={<BookOpen className="w-6 h-6" />}
-            title="Context-Aware"
-            desc="Understands nuance and can discuss complex topics like power scaling, plot theories, and more."
-          />
-        </div>
-      </section>
-
-      {/* === Bottom CTA === */}
-      <section className="relative z-10 max-w-3xl mx-auto px-6 py-24 text-center">
-        <div className="glass-strong rounded-2xl p-12 gradient-border">
-          <h2 className="text-2xl md:text-3xl font-bold mb-4" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-            Ready to explore?
-          </h2>
-          <p className="text-gray-400 text-sm mb-8 max-w-md mx-auto leading-relaxed">
-            Dive into debates about Gear 5, the Rinnegan, or Yhwach's Almighty.
-            Nova knows it all.
-          </p>
-          <Link
-            href={isSignedIn ? "/chat" : "#"}
-            onClick={(e) => { if (!isSignedIn) e.preventDefault(); }}
-            className={`inline-flex items-center gap-2 px-8 py-3.5 rounded-xl text-base font-semibold transition-all duration-300 hover:scale-[1.03] ${
-              isSignedIn
-                ? "bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white shadow-lg shadow-orange-600/25"
-                : "glass border border-white/10 text-gray-300 hover:border-orange-500/30"
-            }`}
-          >
-            <Zap className="w-4 h-4" />
-            {isSignedIn ? "Open Chat" : "Sign in to Begin"}
-          </Link>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-/* === Anime Showcase Card === */
-function AnimeShowcaseCard({
-  emoji,
-  title,
-  items,
-  accentColor,
-}: {
-  emoji: string;
-  title: string;
-  items: string[];
-  accentColor: "orange" | "yellow" | "blue";
-}) {
-  const borderMap = {
-    orange: "hover:border-orange-500/30",
-    yellow: "hover:border-yellow-500/30",
-    blue: "hover:border-blue-500/30",
-  };
-  const glowMap = {
-    orange: "hover:shadow-[0_0_50px_rgba(249,115,22,0.08)]",
-    yellow: "hover:shadow-[0_0_50px_rgba(234,179,8,0.08)]",
-    blue: "hover:shadow-[0_0_50px_rgba(59,130,246,0.08)]",
-  };
-  const dotMap = {
-    orange: "bg-orange-500",
-    yellow: "bg-yellow-500",
-    blue: "bg-blue-500",
-  };
-
-  return (
-    <div className={`group glass rounded-2xl p-6 transition-all duration-500 hover:scale-[1.02] ${borderMap[accentColor]} ${glowMap[accentColor]} cursor-default`}>
-      <div className="text-4xl mb-4">{emoji}</div>
-      <h3 className="text-lg font-semibold text-white mb-4" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-        {title}
-      </h3>
-      <ul className="space-y-2.5">
-        {items.map((item, i) => (
-          <li key={i} className="flex items-center gap-2.5 text-sm text-gray-400 group-hover:text-gray-300 transition-colors">
-            <span className={`w-1.5 h-1.5 rounded-full ${dotMap[accentColor]} opacity-60`} />
-            {item}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/* === Feature Card === */
-function FeatureCard({
-  icon,
-  title,
-  desc,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-}) {
-  return (
-    <div className="group glass rounded-2xl p-6 transition-all duration-500 hover:scale-[1.02] hover:border-orange-500/20 hover:shadow-[0_0_50px_rgba(249,115,22,0.05)] cursor-default">
-      <div className="w-10 h-10 rounded-lg bg-orange-500/10 flex items-center justify-center text-orange-400 mb-4 group-hover:bg-orange-500/15 transition-colors">
-        {icon}
-      </div>
-      <h3 className="text-base font-semibold text-white mb-2">{title}</h3>
-      <p className="text-gray-500 text-sm leading-relaxed">{desc}</p>
-    </div>
+    </main>
   );
 }

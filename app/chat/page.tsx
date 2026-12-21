@@ -1,210 +1,520 @@
-"use client"
+"use client";
 
-import { useState, useRef, useEffect } from "react"
-import { Send, Loader2, RotateCcw } from "lucide-react"
+import { parseNdjsonChunk } from "@/lib/ndjson";
+import { SERIES_LABELS, SERIES_VALUES, type Series, type SourceCitation } from "@/lib/validation";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ExternalLink,
+  History,
+  Loader2,
+  MessageSquarePlus,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-interface Message {
-  sender: "user" | "ai"
-  text: string
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  sources?: SourceCitation[];
+  grounded?: boolean | null;
+  rewrittenQuery?: string | null;
 }
 
+interface ConversationSummary {
+  id: string;
+  title: string;
+  series_filter: Series | null;
+  updated_at: string;
+  message_count: number;
+}
+
+const STARTERS = [
+  "How does Luffy's Gear 5 work?",
+  "Who formed the Akatsuki and why?",
+  "Explain Shikai vs Bankai in Bleach.",
+  "What happened during the Marineford arc?",
+];
+
 export default function ChatPage() {
-  const [messages, setMessages] = useState<Message[]>([])
-  const [input, setInput] = useState("")
-  const [loading, setLoading] = useState(false)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [series, setSeries] = useState<Series | null>(null);
+
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [dbConfigured, setDbConfigured] = useState<boolean>(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const loadConversations = useCallback(async () => {
+    try {
+      const res = await fetch("/api/conversations");
+      if (!res.ok) return;
+      const data = await res.json();
+      setDbConfigured(Boolean(data.configured));
+      if (Array.isArray(data.conversations)) {
+        setConversations(data.conversations);
+      }
+    } catch {
+      // Sidebar stays optional if history API is unreachable.
+    }
+  }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [messages])
+    loadConversations();
+    inputRef.current?.focus();
+  }, [loadConversations]);
 
   useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
 
-  const sendMessage = async () => {
-    if (!input.trim() || loading) return
+  const startNewChat = () => {
+    setMessages([]);
+    setConversationId(null);
+    setError(null);
+    setSidebarOpen(false);
+    inputRef.current?.focus();
+  };
 
-    const userMessage: Message = { sender: "user", text: input }
-    setMessages((prev) => [...prev, userMessage])
-    setInput("")
-    setLoading(true)
+  const openConversation = async (id: string) => {
+    setError(null);
+    try {
+      const res = await fetch(`/api/conversations/${id}`);
+      if (!res.ok) {
+        setError("Could not load that conversation.");
+        return;
+      }
+      const data = await res.json();
+      setConversationId(data.conversation.id);
+      setSeries(data.conversation.series_filter ?? null);
+      setMessages(
+        (data.messages || []).map(
+          (m: {
+            id: string;
+            role: "user" | "assistant";
+            content: string;
+            sources?: SourceCitation[];
+            grounded?: boolean | null;
+            rewritten_query?: string | null;
+          }) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            sources: m.sources ?? [],
+            grounded: m.grounded ?? null,
+            rewrittenQuery: m.rewritten_query ?? null,
+          })
+        )
+      );
+      setSidebarOpen(false);
+    } catch {
+      setError("Network error while loading conversation.");
+    }
+  };
+
+  const removeConversation = async (id: string) => {
+    try {
+      const res = await fetch(`/api/conversations/${id}`, { method: "DELETE" });
+      if (!res.ok) return;
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (conversationId === id) {
+        startNewChat();
+      }
+    } catch {
+      setError("Could not delete that conversation.");
+    }
+  };
+
+  const sendMessage = async (overrideText?: string) => {
+    const trimmed = (overrideText ?? input).trim();
+    if (!trimmed || loading) return;
+
+    setError(null);
+    setInput("");
+    setLoading(true);
+
+    const userMsgId = crypto.randomUUID();
+    const assistantMsgId = crypto.randomUUID();
+
+    const historyPayload = messages.slice(-10).map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+
+    setMessages((prev) => [
+      ...prev,
+      { id: userMsgId, role: "user", content: trimmed },
+      { id: assistantMsgId, role: "assistant", content: "", sources: [], grounded: null },
+    ]);
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: [{ text: input }] }),
-      })
+        body: JSON.stringify({
+          message: trimmed,
+          messages: historyPayload,
+          series,
+          conversationId,
+        }),
+      });
 
-      const data = await res.text()
-      const aiMessage: Message = { sender: "ai", text: data }
-      setMessages((prev) => [...prev, aiMessage])
-    } catch (err) {
-      console.error(err)
-      const errorMessage: Message = { sender: "ai", text: "Something went wrong. Please try again!" }
-      setMessages((prev) => [...prev, errorMessage])
+      if (!res.ok) {
+        let message = `Request failed (${res.status}).`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.error) message = errJson.error;
+        } catch {
+          // Use fallback HTTP error message.
+        }
+        setError(message);
+        setMessages((prev) => prev.filter((m) => m.id !== assistantMsgId));
+        return;
+      }
+
+      if (!res.body) {
+        setError("Response stream was empty.");
+        setMessages((prev) => prev.filter((m) => m.id !== assistantMsgId));
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const parsed = parseNdjsonChunk(buffer, chunk);
+        buffer = parsed.remainder;
+
+        for (const event of parsed.events) {
+          if (event.type === "meta") {
+            if (event.conversationId) setConversationId(event.conversationId);
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                      ...m,
+                      sources: event.sources,
+                      grounded: event.grounded,
+                      rewrittenQuery:
+                        event.rewrittenQuery !== trimmed ? event.rewrittenQuery : null,
+                    }
+                  : m
+              )
+            );
+          } else if (event.type === "delta") {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId ? { ...m, content: m.content + event.text } : m
+              )
+            );
+          } else if (event.type === "error") {
+            setError(event.message);
+          } else if (event.type === "done" && event.conversationId) {
+            setConversationId(event.conversationId);
+            loadConversations();
+          }
+        }
+      }
+    } catch {
+      setError("Network error. Please check your connection and try again.");
+      setMessages((prev) =>
+        prev.filter((m) => m.id !== assistantMsgId || m.content.trim().length > 0)
+      );
     } finally {
-      setLoading(false)
-      inputRef.current?.focus()
+      setLoading(false);
+      inputRef.current?.focus();
     }
-  }
-
-  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") sendMessage()
-  }
-
-  const clearChat = () => {
-    setMessages([])
-  }
+  };
 
   return (
-    <div className="flex flex-col h-screen bg-[#050510] noise">
-      {/* Background effects */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute top-[10%] right-[-5%] w-[400px] h-[400px] rounded-full bg-orange-500/5 blur-[100px] animate-glow-pulse" />
-        <div className="absolute bottom-[10%] left-[-5%] w-[300px] h-[300px] rounded-full bg-blue-500/5 blur-[80px] animate-glow-pulse" style={{ animationDelay: "2s" }} />
-      </div>
-
-      {/* Chat Container */}
-      <div className="relative z-10 flex flex-col h-full max-w-4xl w-full mx-auto px-4 pt-20 pb-4">
-
-        {/* Header Bar */}
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-            <h1 className="text-base font-semibold text-white" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-              <span className="gradient-text">Nova</span>
-              <span className="text-gray-500 font-normal ml-2 text-sm">Anime AI</span>
-            </h1>
-          </div>
-          {messages.length > 0 && (
-            <button
-              onClick={clearChat}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-gray-500 hover:text-gray-300 glass hover:bg-white/[0.06] transition-all"
-            >
-              <RotateCcw className="w-3 h-3" />
-              Clear
-            </button>
-          )}
-        </div>
-
-        {/* Messages Area */}
-        <div className="flex-1 overflow-y-auto rounded-xl glass p-4 space-y-4 flex flex-col">
-          {messages.length === 0 && (
-            <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6 py-10">
-              {/* Animated Logo */}
-              <div className="relative">
-                <div className="text-5xl animate-float">⚔️</div>
-                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-12 h-1 bg-orange-500/20 rounded-full blur-sm" />
-              </div>
-
-              <div>
-                <h2 className="text-xl font-semibold text-white mb-2" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>
-                  What do you want to know?
-                </h2>
-                <p className="text-sm text-gray-500 max-w-sm">
-                  Ask about One Piece, Naruto, or Bleach — characters, powers, arcs, theories, and more.
-                </p>
-              </div>
-
-              {/* Suggestion Chips */}
-              <div className="flex flex-wrap gap-2 justify-center max-w-md">
-                {[
-                  "Explain Luffy's Gear 5",
-                  "Who are the Akatsuki?",
-                  "What is Bankai?",
-                  "Strongest in Big 3?",
-                ].map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    onClick={() => {
-                      setInput(suggestion)
-                      inputRef.current?.focus()
-                    }}
-                    className="px-3 py-1.5 rounded-lg text-xs text-gray-400 glass hover:bg-white/[0.06] hover:text-orange-400 border border-white/5 hover:border-orange-500/20 transition-all duration-300"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {messages.map((msg, idx) => (
-            <div
-              key={idx}
-              className={`animate-message-in max-w-[80%] md:max-w-[70%] ${
-                msg.sender === "user" ? "self-end" : "self-start"
-              }`}
-            >
-              {msg.sender === "ai" && (
-                <div className="flex items-center gap-1.5 mb-1.5">
-                  <div className="w-4 h-4 rounded-full bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center">
-                    <span className="text-[8px]">✦</span>
-                  </div>
-                  <span className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">Nova</span>
-                </div>
-              )}
-              <div
-                className={`px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${
-                  msg.sender === "user"
-                    ? "bg-gradient-to-r from-orange-600 to-red-600 text-white rounded-br-md shadow-lg shadow-orange-600/10"
-                    : "glass-strong text-gray-200 rounded-bl-md"
-                }`}
-              >
-                {msg.text}
-              </div>
-            </div>
-          ))}
-
-          {loading && (
-            <div className="animate-message-in self-start max-w-[70%]">
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <div className="w-4 h-4 rounded-full bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center">
-                  <span className="text-[8px]">✦</span>
-                </div>
-                <span className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">Nova</span>
-              </div>
-              <div className="glass-strong px-4 py-3 rounded-2xl rounded-bl-md flex items-center gap-2.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-400" />
-                <div className="flex gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-gray-500 animate-bounce" style={{ animationDelay: "0ms" }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-gray-500 animate-bounce" style={{ animationDelay: "150ms" }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-gray-500 animate-bounce" style={{ animationDelay: "300ms" }} />
-                </div>
-              </div>
-            </div>
-          )}
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Input Area */}
-        <div className="mt-3 glass rounded-xl p-2 flex gap-2 animate-border-glow">
-          <input
-            ref={inputRef}
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyPress}
-            placeholder="Ask about One Piece, Naruto, or Bleach..."
-            disabled={loading}
-            className="flex-1 px-4 py-3 rounded-lg bg-transparent text-white placeholder-gray-600 focus:outline-none text-sm disabled:opacity-50"
-          />
+    <div className="mx-auto flex h-[calc(100vh-3.5rem)] w-full max-w-6xl overflow-hidden bg-ground">
+      {/* Desktop & mobile history sidebar */}
+      <aside
+        className={`${
+          sidebarOpen ? "fixed inset-y-14 left-0 z-40 flex" : "hidden"
+        } w-64 shrink-0 flex-col border-r border-line bg-surface lg:static lg:flex`}
+        aria-label="Conversation history"
+      >
+        <div className="flex items-center justify-between border-b border-line p-3">
           <button
-            onClick={sendMessage}
-            disabled={loading || !input.trim()}
-            className="bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 disabled:opacity-30 disabled:cursor-not-allowed text-white px-5 py-3 rounded-lg transition-all duration-300 flex items-center gap-2 text-sm font-medium hover:scale-[1.03] active:scale-95"
+            type="button"
+            onClick={startNewChat}
+            className="flex flex-1 items-center justify-center gap-2 rounded-md border border-line bg-surface-elevated px-3 py-2 text-xs font-medium text-ink hover:border-ember/60 transition-colors"
           >
-            <Send className="w-3.5 h-3.5" />
+            <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+            New chat
+          </button>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            className="ml-2 rounded p-1.5 text-ink-muted hover:text-ink lg:hidden"
+            aria-label="Close history"
+          >
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="text-center text-[10px] text-gray-600 mt-2">
-          Nova can make mistakes. Verify important anime facts.
-        </p>
-      </div>
+        <div className="flex-1 overflow-y-auto p-2">
+          {!dbConfigured ? (
+            <p className="px-2 py-4 text-xs leading-relaxed text-ink-muted">
+              Saved history activates once <code className="font-mono text-ink/80">DATABASE_URL</code> is configured. Multi-turn memory still works during this session.
+            </p>
+          ) : conversations.length === 0 ? (
+            <p className="px-2 py-4 text-xs text-ink-muted">No saved conversations yet.</p>
+          ) : (
+            <ul className="space-y-1">
+              {conversations.map((conv) => (
+                <li
+                  key={conv.id}
+                  className={`group flex items-center gap-1 rounded-md px-2 py-1.5 transition-colors ${
+                    conv.id === conversationId
+                      ? "bg-surface-elevated text-ink"
+                      : "text-ink-muted hover:bg-surface-elevated/60 hover:text-ink"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openConversation(conv.id)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <p className="truncate text-xs font-medium">{conv.title}</p>
+                    <p className="font-mono text-[10px] text-ink-muted/70">
+                      {conv.message_count} msgs
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeConversation(conv.id)}
+                    className="rounded p-1 text-ink-muted opacity-0 hover:text-red-400 focus:opacity-100 group-hover:opacity-100 transition-opacity"
+                    aria-label={`Delete ${conv.title}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </aside>
+
+      {/* Main chat pane */}
+      <main className="flex min-w-0 flex-1 flex-col">
+        {/* Top bar: mobile history toggle + series filter chips */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-xs text-ink-muted hover:text-ink lg:hidden"
+            >
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              History
+            </button>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+              Filter:
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter retrieval by series">
+            <button
+              type="button"
+              onClick={() => setSeries(null)}
+              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                series === null
+                  ? "border-ember bg-ember/15 text-ember-soft"
+                  : "border-line bg-surface text-ink-muted hover:text-ink"
+              }`}
+            >
+              All series
+            </button>
+            {SERIES_VALUES.map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setSeries(value)}
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  series === value
+                    ? "border-ember bg-ember/15 text-ember-soft"
+                    : "border-line bg-surface text-ink-muted hover:text-ink"
+                }`}
+              >
+                {SERIES_LABELS[value]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="mx-auto flex max-w-3xl flex-col gap-5">
+            {messages.length === 0 && (
+              <div className="flex flex-col items-start justify-center py-12">
+                <p className="font-mono text-xs uppercase tracking-[0.12em] text-ember-soft">
+                  Ready
+                </p>
+                <h1 className="mt-2 font-display text-2xl font-bold text-ink sm:text-3xl">
+                  Ask about One Piece, Naruto, or Bleach.
+                </h1>
+                <p className="mt-2 max-w-lg text-sm text-ink-muted">
+                  Answers stream in real time with source links when matching Wikipedia
+                  excerpts are found, and clearly note when falling back to general knowledge.
+                </p>
+
+                <div className="mt-6 flex flex-wrap gap-2">
+                  {STARTERS.map((starter) => (
+                    <button
+                      key={starter}
+                      type="button"
+                      onClick={() => sendMessage(starter)}
+                      className="rounded-md border border-line bg-surface px-3 py-2 text-left text-xs text-ink-muted hover:border-ember/50 hover:text-ink transition-colors"
+                    >
+                      {starter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {messages.map((msg) => (
+              <article
+                key={msg.id}
+                className={`flex flex-col ${
+                  msg.role === "user" ? "items-end" : "items-start"
+                }`}
+              >
+                {msg.role === "user" ? (
+                  <div className="max-w-[85%] rounded-lg bg-surface-elevated px-4 py-2.5 text-sm leading-relaxed text-ink whitespace-pre-wrap sm:max-w-[75%]">
+                    {msg.content}
+                  </div>
+                ) : (
+                  <div className="w-full max-w-[92%] space-y-2.5 rounded-lg border border-line bg-surface px-4 py-3.5 sm:max-w-[85%]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+                        Nova
+                      </span>
+                      {msg.grounded === true && (
+                        <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                          <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
+                          From sources
+                        </span>
+                      )}
+                      {msg.grounded === false && (
+                        <span className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                          General knowledge
+                        </span>
+                      )}
+                      {msg.rewrittenQuery && (
+                        <span className="truncate font-mono text-[10px] text-ink-muted">
+                          searched: &ldquo;{msg.rewrittenQuery}&rdquo;
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-sm leading-relaxed text-ink/95 whitespace-pre-wrap">
+                      {msg.content || (
+                        <span className="inline-flex items-center gap-2 text-ink-muted">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-ember-soft" />
+                          Searching and drafting...
+                        </span>
+                      )}
+                    </div>
+
+                    {msg.sources && msg.sources.length > 0 && (
+                      <div className="border-t border-line pt-2.5">
+                        <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                          Sources
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.sources.map((src) => (
+                            <a
+                              key={src.url || src.title}
+                              href={src.url || undefined}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded border border-line bg-ground px-2 py-1 font-mono text-[10px] text-ink-muted hover:border-ember/50 hover:text-ink transition-colors"
+                            >
+                              <span>{src.title}</span>
+                              {src.score !== null && (
+                                <span className="text-ink-muted/60">({src.score.toFixed(2)})</span>
+                              )}
+                              {src.url && <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </article>
+            ))}
+
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-200"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div ref={endRef} />
+          </div>
+        </div>
+
+        {/* Input */}
+        <div className="border-t border-line bg-ground px-4 py-3 sm:px-6">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendMessage();
+            }}
+            className="mx-auto flex max-w-3xl items-center gap-2 rounded-lg border border-line bg-surface p-1.5 focus-within:border-ember/70 transition-colors"
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                series
+                  ? `Ask about ${SERIES_LABELS[series]}...`
+                  : "Ask about One Piece, Naruto, or Bleach..."
+              }
+              maxLength={2000}
+              disabled={loading}
+              aria-label="Ask a question"
+              className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={loading || !input.trim()}
+              aria-label="Send message"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-ember text-ground hover:bg-ember-soft disabled:cursor-not-allowed disabled:opacity-35 transition-colors"
+            >
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+            </button>
+          </form>
+        </div>
+      </main>
     </div>
-  )
+  );
 }

@@ -1,39 +1,62 @@
-"use client"
+"use client";
 
-import { SignUp } from "@clerk/nextjs"
+import { ClerkLoading, SignUp } from "@clerk/nextjs";
+import { Loader2 } from "lucide-react";
+import Link from "next/link";
 
 export default function SignUpPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-purple-900 via-purple-800 to-purple-950 p-4">
-      <div className="bg-purple-950 shadow-xl rounded-xl w-full max-w-md p-8">
-        <h1 className="text-3xl font-bold text-white text-center mb-2">
-          Create Account
-        </h1>
-        <p className="text-center text-gray-300 mb-6">
-          Sign up to get started
-        </p>
+    <main className="flex flex-1 items-center justify-center bg-ground px-4 py-12">
+      <div className="w-full max-w-md">
+        <div className="mb-6 text-center">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
+            Create your account
+          </h1>
+          <p className="mt-1.5 text-sm text-ink-muted">
+            Save conversations and query the Big 3 anime knowledge base.
+          </p>
+        </div>
 
-        <SignUp
-          routing="path"
-          path="/sign-up"
-          redirectUrl="/dashboard"
-          appearance={{
-            elements: {
-              formButtonPrimary:
-                "px-4 py-2 rounded-md w-full mb-4 bg-green-600 hover:bg-green-700 text-white",
-              formInput:
-                "border border-gray-600 rounded-md px-3 py-2 w-full focus:outline-none focus:ring-2 focus:ring-purple-500 mb-4 bg-purple-900 text-white placeholder-gray-400",
-            },
-          }}
-        />
+        <div className="rounded-lg border border-line bg-surface p-4 sm:p-6">
+          <ClerkLoading>
+            <div className="flex items-center justify-center gap-2 py-8 text-sm text-ink-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-ember-soft" aria-hidden="true" />
+              <span>Loading sign-up form...</span>
+            </div>
+          </ClerkLoading>
+          <SignUp
+            routing="path"
+            path="/sign-up"
+            fallbackRedirectUrl="/chat"
+            appearance={{
+              variables: {
+                colorPrimary: "#e8632c",
+                colorBackground: "#151311",
+                colorInputBackground: "#0c0b0a",
+                colorInputText: "#f2ece4",
+                colorText: "#f2ece4",
+                colorTextSecondary: "#9c9489",
+                borderRadius: "0.375rem",
+              },
+              elements: {
+                card: "shadow-none bg-transparent p-0 border-0",
+                rootBox: "w-full",
+                header: "hidden",
+                footer: "hidden",
+                formButtonPrimary:
+                  "bg-ember hover:bg-ember-soft text-ground font-semibold",
+              },
+            }}
+          />
+        </div>
 
-        <p className="text-center text-gray-400 mt-4 text-sm">
+        <p className="mt-4 text-center text-sm text-ink-muted">
           Already have an account?{" "}
-          <a href="/sign-in" className="text-blue-400 hover:underline">
-            Sign In
-          </a>
+          <Link href="/sign-in" className="text-ember-soft hover:underline">
+            Sign in
+          </Link>
         </p>
       </div>
-    </div>
-  )
+    </main>
+  );
 }

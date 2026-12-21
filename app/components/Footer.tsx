@@ -1,15 +1,14 @@
 export default function Footer() {
   return (
-    <footer className="relative z-10 w-full text-center py-8 border-t border-white/5">
-      <p className="text-xs text-gray-600">
-        © {new Date().getFullYear()}{" "}
-        <span className="gradient-text font-semibold">Nova</span>
-        <span className="text-gray-700 mx-2">·</span>
-        One Piece · Naruto · Bleach
-      </p>
-      <p className="text-[10px] mt-1.5 text-gray-700">
-        Built with Next.js, Gemini AI & AstraDB
-      </p>
+    <footer className="border-t border-line bg-ground">
+      <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <p>
+          <span className="font-semibold text-ink">Nova</span> · Retrieval-augmented Q&amp;A for One Piece, Naruto, and Bleach
+        </p>
+        <p className="font-mono text-[11px] text-ink-muted/80">
+          Next.js · Gemini · AstraDB · Postgres · Python
+        </p>
+      </div>
     </footer>
-  )
+  );
 }
