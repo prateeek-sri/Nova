@@ -113,7 +113,7 @@ export async function POST(req: Request) {
 
   // 5. Rewrite follow-up query + retrieve context
   const rewrittenQuery = await rewriteFollowUpQuery(input.question, input.history);
-  const retrieval = await retrieveContext(rewrittenQuery, input.series);
+  const retrieval = await retrieveContext(rewrittenQuery, input.series, input.mode);
   const seriesLabel = input.series ? SERIES_LABELS[input.series] : null;
 
   // 6. Optional Postgres conversation creation
@@ -176,6 +176,7 @@ export async function POST(req: Request) {
           grounded: retrieval.grounded,
           rewrittenQuery,
           conversationId,
+          mode: retrieval.mode,
         })
       );
 

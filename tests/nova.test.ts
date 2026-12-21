@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseNdjsonChunk } from "../lib/ndjson.ts";
 import {
+  applyRerankScores,
   deduplicateSources,
   isGroundedFromChunks,
   needsQueryRewrite,
+  reciprocalRankFusion,
 } from "../lib/ragHelpers.ts";
 import { extractChatInput } from "../lib/validation.ts";
 
@@ -85,5 +87,41 @@ test("needsQueryRewrite triggers only for follow-ups", () => {
       { role: "user", content: "Hi" },
     ]),
     false
+  );
+});
+
+test("reciprocalRankFusion boosts chunks found by both dense and lexical search", () => {
+  const fused = reciprocalRankFusion(
+    [
+      { id: "a", text: "alpha", title: "A", url: "u1", series: "naruto", score: 0.9 },
+      { id: "b", text: "beta", title: "B", url: "u2", series: "naruto", score: 0.8 },
+    ],
+    [
+      { id: "b", text: "beta", title: "B", url: "u2", series: "naruto", score: 1.5 },
+      { id: "c", text: "gamma", title: "C", url: "u3", series: "naruto", score: 1.1 },
+    ],
+    60,
+    5
+  );
+  assert.equal(fused[0].id, "b");
+  assert.equal(fused[0].matchedBy, "both");
+  assert.equal(fused.find((x) => x.id === "a")?.matchedBy, "dense");
+  assert.equal(fused.find((x) => x.id === "c")?.matchedBy, "lexical");
+});
+
+test("applyRerankScores reorders candidates and handles fenced JSON", () => {
+  const candidates = [
+    { id: "0", text: "first", title: "First", url: "u0", series: "bleach", score: 0.6 },
+    { id: "1", text: "second", title: "Second", url: "u1", series: "bleach", score: 0.5 },
+    { id: "2", text: "third", title: "Third", url: "u2", series: "bleach", score: 0.4 },
+  ];
+  const ranked = applyRerankScores(
+    candidates,
+    '```json\n[{"index":2,"score":9},{"index":0,"score":3},{"index":1,"score":7}]\n```',
+    2
+  );
+  assert.deepEqual(
+    ranked.map((r) => r.id),
+    ["2", "1"]
   );
 });

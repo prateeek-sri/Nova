@@ -1,7 +1,15 @@
 "use client";
 
 import { parseNdjsonChunk } from "@/lib/ndjson";
-import { SERIES_LABELS, SERIES_VALUES, type Series, type SourceCitation } from "@/lib/validation";
+import {
+  RETRIEVAL_MODE_LABELS,
+  RETRIEVAL_MODES,
+  SERIES_LABELS,
+  SERIES_VALUES,
+  type RetrievalMode,
+  type Series,
+  type SourceCitation,
+} from "@/lib/validation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -22,6 +30,7 @@ interface ChatMessage {
   sources?: SourceCitation[];
   grounded?: boolean | null;
   rewrittenQuery?: string | null;
+  mode?: RetrievalMode;
 }
 
 interface ConversationSummary {
@@ -45,6 +54,7 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [series, setSeries] = useState<Series | null>(null);
+  const [mode, setMode] = useState<RetrievalMode>("hybrid_rerank");
 
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -164,6 +174,7 @@ export default function ChatPage() {
           message: trimmed,
           messages: historyPayload,
           series,
+          mode,
           conversationId,
         }),
       });
@@ -211,6 +222,7 @@ export default function ChatPage() {
                       grounded: event.grounded,
                       rewrittenQuery:
                         event.rewrittenQuery !== trimmed ? event.rewrittenQuery : null,
+                      mode: event.mode,
                     }
                   : m
               )
@@ -329,32 +341,51 @@ export default function ChatPage() {
             </span>
           </div>
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter retrieval by series">
-            <button
-              type="button"
-              onClick={() => setSeries(null)}
-              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                series === null
-                  ? "border-ember bg-ember/15 text-ember-soft"
-                  : "border-line bg-surface text-ink-muted hover:text-ink"
-              }`}
-            >
-              All series
-            </button>
-            {SERIES_VALUES.map((value) => (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Retrieval mode">
+              {RETRIEVAL_MODES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMode(value)}
+                  className={`rounded-md border px-2 py-1 font-mono text-[10px] font-medium transition-colors ${
+                    mode === value
+                      ? "border-sky-500/60 bg-sky-500/15 text-sky-300"
+                      : "border-line bg-surface text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {RETRIEVAL_MODE_LABELS[value]}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter retrieval by series">
               <button
-                key={value}
                 type="button"
-                onClick={() => setSeries(value)}
+                onClick={() => setSeries(null)}
                 className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                  series === value
+                  series === null
                     ? "border-ember bg-ember/15 text-ember-soft"
                     : "border-line bg-surface text-ink-muted hover:text-ink"
                 }`}
               >
-                {SERIES_LABELS[value]}
+                All series
               </button>
-            ))}
+              {SERIES_VALUES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setSeries(value)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    series === value
+                      ? "border-ember bg-ember/15 text-ember-soft"
+                      : "border-line bg-surface text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {SERIES_LABELS[value]}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -448,8 +479,18 @@ export default function ChatPage() {
                               className="inline-flex items-center gap-1 rounded border border-line bg-ground px-2 py-1 font-mono text-[10px] text-ink-muted hover:border-ember/50 hover:text-ink transition-colors"
                             >
                               <span>{src.title}</span>
-                              {src.score !== null && (
-                                <span className="text-ink-muted/60">({src.score.toFixed(2)})</span>
+                              {src.matchedBy && (
+                                <span
+                                  className={`rounded px-1 py-px text-[9px] uppercase ${
+                                    src.matchedBy === "both"
+                                      ? "bg-emerald-500/15 text-emerald-300"
+                                      : src.matchedBy === "lexical"
+                                        ? "bg-amber-500/15 text-amber-300"
+                                        : "bg-sky-500/15 text-sky-300"
+                                  }`}
+                                >
+                                  {src.matchedBy}
+                                </span>
                               )}
                               {src.url && <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />}
                             </a>

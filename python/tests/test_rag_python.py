@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from eval import hit_at_k, reciprocal_rank, summarize_results
+from eval import hit_at_k, reciprocal_rank, reciprocal_rank_fusion, summarize_results
 from ingest import chunk_text, clean_extract
 
 
@@ -50,6 +50,13 @@ class TestNovaPython(unittest.TestCase):
             summary,
             {"count": 2, "recall@5": 0.5, "mrr@5": 0.5, "series_accuracy": 1.0},
         )
+
+    def test_reciprocal_rank_fusion_boosts_overlap(self):
+        dense = [{"id": "a", "title": "A"}, {"id": "b", "title": "B"}]
+        lexical = [{"id": "b", "title": "B"}, {"id": "c", "title": "C"}]
+        fused = reciprocal_rank_fusion(dense, lexical, k=60, limit=3)
+        self.assertEqual(fused[0]["id"], "b")
+        self.assertEqual(fused[0]["matched_by"], "both")
 
 
 if __name__ == "__main__":

@@ -9,13 +9,27 @@ export const SERIES_LABELS: Record<Series, string> = {
   bleach: "Bleach",
 };
 
+export const RETRIEVAL_MODES = ["dense", "hybrid", "hybrid_rerank"] as const;
+export type RetrievalMode = (typeof RETRIEVAL_MODES)[number];
+
+export const RETRIEVAL_MODE_LABELS: Record<RetrievalMode, string> = {
+  dense: "Dense",
+  hybrid: "Hybrid",
+  hybrid_rerank: "Hybrid + Rerank",
+};
+
 export const historyMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().trim().min(1).max(4000),
 });
 
 export const chatRequestSchema = z.object({
-  message: z.string().trim().min(1, "Please enter a question.").max(2000, "Question is too long (max 2,000 characters).").optional(),
+  message: z
+    .string()
+    .trim()
+    .min(1, "Please enter a question.")
+    .max(2000, "Question is too long (max 2,000 characters).")
+    .optional(),
   messages: z
     .array(
       z.object({
@@ -27,14 +41,18 @@ export const chatRequestSchema = z.object({
     .max(40)
     .optional(),
   series: z.enum(SERIES_VALUES).nullable().optional(),
+  mode: z.enum(RETRIEVAL_MODES).optional(),
   conversationId: z.string().uuid().nullable().optional(),
 });
+
+export type MatchOrigin = "dense" | "lexical" | "both";
 
 export interface SourceCitation {
   title: string;
   url: string;
   series: string;
   score: number | null;
+  matchedBy?: MatchOrigin;
 }
 
 export type ChatStreamEvent =
@@ -44,6 +62,7 @@ export type ChatStreamEvent =
       grounded: boolean;
       rewrittenQuery: string;
       conversationId: string | null;
+      mode: RetrievalMode;
     }
   | { type: "delta"; text: string }
   | { type: "done"; conversationId: string | null }
@@ -53,6 +72,7 @@ export function extractChatInput(body: unknown): {
   question: string;
   history: Array<{ role: "user" | "assistant"; content: string }>;
   series: Series | null;
+  mode: RetrievalMode;
   conversationId: string | null;
 } {
   const parsed = chatRequestSchema.parse(body);
@@ -87,6 +107,7 @@ export function extractChatInput(body: unknown): {
     question,
     history,
     series: parsed.series ?? null,
+    mode: parsed.mode ?? "hybrid_rerank",
     conversationId: parsed.conversationId ?? null,
   };
 }

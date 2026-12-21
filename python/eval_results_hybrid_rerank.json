@@ -1,0 +1,529 @@
+{
+  "label": "hybrid_rerank_filtered",
+  "mode": "hybrid_rerank",
+  "k": 5,
+  "filtered": true,
+  "summary": {
+    "count": 20,
+    "recall@5": 0.95,
+    "mrr@5": 0.7833,
+    "series_accuracy": 1.0,
+    "p50_ms": 7318
+  },
+  "rows": [
+    {
+      "id": "op-1",
+      "series": "one_piece",
+      "expected_titles": [
+        "Monkey D. Luffy",
+        "Straw Hat Pirates",
+        "One Piece"
+      ],
+      "retrieved_titles": [
+        "Straw Hat Pirates",
+        "Monkey D. Luffy",
+        "Monkey D. Luffy",
+        "Straw Hat Pirates",
+        "Monkey D. Luffy"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "both"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 7987
+    },
+    {
+      "id": "op-2",
+      "series": "one_piece",
+      "expected_titles": [
+        "Roronoa Zoro"
+      ],
+      "retrieved_titles": [
+        "Straw Hat Pirates",
+        "Roronoa Zoro",
+        "Roronoa Zoro",
+        "Roronoa Zoro",
+        "Roronoa Zoro"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 0.5,
+      "series_match": true,
+      "latency_ms": 6403
+    },
+    {
+      "id": "op-3",
+      "series": "one_piece",
+      "expected_titles": [
+        "Nami (One Piece)",
+        "Straw Hat Pirates"
+      ],
+      "retrieved_titles": [
+        "Nami (One Piece)",
+        "One Piece",
+        "Straw Hat Pirates",
+        "Nami (One Piece)",
+        "Nami (One Piece)"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 6892
+    },
+    {
+      "id": "op-4",
+      "series": "one_piece",
+      "expected_titles": [
+        "Sanji (One Piece)"
+      ],
+      "retrieved_titles": [
+        "Sanji (One Piece)",
+        "Sanji (One Piece)",
+        "Sanji (One Piece)",
+        "Straw Hat Pirates",
+        "Sanji (One Piece)"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "both",
+        "both"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 12949
+    },
+    {
+      "id": "op-5",
+      "series": "one_piece",
+      "expected_titles": [
+        "One Piece"
+      ],
+      "retrieved_titles": [
+        "List of One Piece characters",
+        "Straw Hat Pirates",
+        "One Piece",
+        "Monkey D. Luffy",
+        "Monkey D. Luffy"
+      ],
+      "matched_by": [
+        "both",
+        "both",
+        "both",
+        "both",
+        "both"
+      ],
+      "hit": true,
+      "rr": 0.3333,
+      "series_match": true,
+      "latency_ms": 11085
+    },
+    {
+      "id": "op-6",
+      "series": "one_piece",
+      "expected_titles": [
+        "One Piece (season 21)",
+        "One Piece"
+      ],
+      "retrieved_titles": [
+        "One Piece (season 21)",
+        "One Piece (season 21)",
+        "Straw Hat Pirates",
+        "One Piece",
+        "One Piece"
+      ],
+      "matched_by": [
+        "dense",
+        "both",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 6795
+    },
+    {
+      "id": "op-7",
+      "series": "one_piece",
+      "expected_titles": [
+        "One Piece"
+      ],
+      "retrieved_titles": [
+        "One Piece",
+        "One Piece",
+        "One Piece",
+        "List of One Piece characters",
+        "One Piece"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 6942
+    },
+    {
+      "id": "nr-1",
+      "series": "naruto",
+      "expected_titles": [
+        "Naruto Uzumaki",
+        "Naruto"
+      ],
+      "retrieved_titles": [
+        "Naruto Shippuden",
+        "Akatsuki (Naruto)",
+        "Naruto",
+        "Akatsuki (Naruto)",
+        "Naruto"
+      ],
+      "matched_by": [
+        "both",
+        "dense",
+        "dense",
+        "dense",
+        "lexical"
+      ],
+      "hit": true,
+      "rr": 0.3333,
+      "series_match": true,
+      "latency_ms": 5829
+    },
+    {
+      "id": "nr-2",
+      "series": "naruto",
+      "expected_titles": [
+        "Sasuke Uchiha",
+        "Naruto"
+      ],
+      "retrieved_titles": [
+        "Sasuke Uchiha",
+        "Sasuke Uchiha",
+        "Sasuke Uchiha",
+        "Sasuke Uchiha",
+        "Sasuke Uchiha"
+      ],
+      "matched_by": [
+        "both",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 6962
+    },
+    {
+      "id": "nr-3",
+      "series": "naruto",
+      "expected_titles": [
+        "Akatsuki (Naruto)"
+      ],
+      "retrieved_titles": [
+        "Naruto Shippuden",
+        "Naruto",
+        "Itachi Uchiha",
+        "Naruto Shippuden",
+        "Naruto"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": false,
+      "rr": 0.0,
+      "series_match": true,
+      "latency_ms": 7318
+    },
+    {
+      "id": "nr-4",
+      "series": "naruto",
+      "expected_titles": [
+        "Kakashi Hatake"
+      ],
+      "retrieved_titles": [
+        "Kakashi Hatake",
+        "Kakashi Hatake",
+        "Kakashi Hatake",
+        "Kakashi Hatake",
+        "Kakashi Hatake"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 6713
+    },
+    {
+      "id": "nr-5",
+      "series": "naruto",
+      "expected_titles": [
+        "Itachi Uchiha",
+        "Sasuke Uchiha"
+      ],
+      "retrieved_titles": [
+        "Itachi Uchiha",
+        "Itachi Uchiha",
+        "Itachi Uchiha",
+        "Itachi Uchiha",
+        "Itachi Uchiha"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 22429
+    },
+    {
+      "id": "nr-6",
+      "series": "naruto",
+      "expected_titles": [
+        "Sakura Haruno",
+        "Naruto Shippuden"
+      ],
+      "retrieved_titles": [
+        "Sakura Haruno",
+        "Sakura Haruno",
+        "Sakura Haruno",
+        "Sakura Haruno",
+        "Sakura Haruno"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 8332
+    },
+    {
+      "id": "nr-7",
+      "series": "naruto",
+      "expected_titles": [
+        "Naruto Shippuden",
+        "Naruto"
+      ],
+      "retrieved_titles": [
+        "Naruto Shippuden",
+        "Naruto Shippuden",
+        "Naruto",
+        "Akatsuki (Naruto)",
+        "Naruto Shippuden"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 6934
+    },
+    {
+      "id": "bl-1",
+      "series": "bleach",
+      "expected_titles": [
+        "Ichigo Kurosaki",
+        "Rukia Kuchiki",
+        "Bleach (manga)"
+      ],
+      "retrieved_titles": [
+        "List of Bleach characters",
+        "Ichigo Kurosaki",
+        "List of Bleach characters",
+        "Ichigo Kurosaki",
+        "Ichigo Kurosaki"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 0.5,
+      "series_match": true,
+      "latency_ms": 7064
+    },
+    {
+      "id": "bl-2",
+      "series": "bleach",
+      "expected_titles": [
+        "Gotei 13",
+        "Bleach (manga)"
+      ],
+      "retrieved_titles": [
+        "Gotei 13",
+        "Ichigo Kurosaki",
+        "Gotei 13",
+        "Gotei 13",
+        "Gotei 13"
+      ],
+      "matched_by": [
+        "both",
+        "both",
+        "both",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 9121
+    },
+    {
+      "id": "bl-3",
+      "series": "bleach",
+      "expected_titles": [
+        "Hollow (Bleach)"
+      ],
+      "retrieved_titles": [
+        "Hollow (Bleach)",
+        "Hollow (Bleach)",
+        "Hollow (Bleach)",
+        "Hollow (Bleach)",
+        "List of Bleach characters"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "both",
+        "dense",
+        "both"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 10021
+    },
+    {
+      "id": "bl-4",
+      "series": "bleach",
+      "expected_titles": [
+        "Bleach: Thousand-Year Blood War"
+      ],
+      "retrieved_titles": [
+        "Gotei 13",
+        "Bleach: Thousand-Year Blood War",
+        "List of Bleach characters",
+        "Bleach (manga)",
+        "List of Bleach characters"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 0.5,
+      "series_match": true,
+      "latency_ms": 7260
+    },
+    {
+      "id": "bl-5",
+      "series": "bleach",
+      "expected_titles": [
+        "Sosuke Aizen",
+        "Gotei 13"
+      ],
+      "retrieved_titles": [
+        "Sosuke Aizen",
+        "List of Bleach characters",
+        "Bleach (manga)",
+        "Sosuke Aizen",
+        "Gotei 13"
+      ],
+      "matched_by": [
+        "both",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 1.0,
+      "series_match": true,
+      "latency_ms": 7680
+    },
+    {
+      "id": "bl-6",
+      "series": "bleach",
+      "expected_titles": [
+        "Rukia Kuchiki",
+        "Ichigo Kurosaki"
+      ],
+      "retrieved_titles": [
+        "List of Bleach characters",
+        "Rukia Kuchiki",
+        "Rukia Kuchiki",
+        "Ichigo Kurosaki",
+        "Rukia Kuchiki"
+      ],
+      "matched_by": [
+        "dense",
+        "dense",
+        "dense",
+        "dense",
+        "dense"
+      ],
+      "hit": true,
+      "rr": 0.5,
+      "series_match": true,
+      "latency_ms": 12294
+    }
+  ]
+}
